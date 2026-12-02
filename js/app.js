@@ -53,9 +53,6 @@
     modalImage: document.getElementById("modalImage"),
     modalIframeWrap: document.getElementById("modalIframeWrap"),
     modalIframe: document.getElementById("modalIframe"),
-    modalPlayLink: document.getElementById("modalPlayLink"),
-    modalEmbedBtn: document.getElementById("modalEmbedBtn"),
-    modalCopyBtn: document.getElementById("modalCopyBtn"),
     modalBookmarkBtn: document.getElementById("modalBookmarkBtn"),
     modalPrevBtn: document.getElementById("modalPrevBtn"),
     modalNextBtn: document.getElementById("modalNextBtn"),
@@ -400,7 +397,6 @@
       el.modalImage.hidden = true;
       el.modalIframeWrap.hidden = false;
       el.modalIframe.src = game.prototypeUrl;
-      el.modalEmbedBtn.textContent = "Show artwork";
       el.modalIframe.onload = () => {
         try {
           el.modalIframe.contentWindow.focus();
@@ -412,7 +408,6 @@
       el.modalIframe.src = "about:blank";
       el.modalIframeWrap.hidden = true;
       el.modalImage.hidden = false;
-      el.modalEmbedBtn.textContent = "Play here";
     }
   }
 
@@ -426,7 +421,6 @@
     el.modalDescription.textContent = game.description;
     el.modalHowToPlay.textContent = game.howToPlay;
     el.modalMechanics.textContent = (game.mechanics || []).join(" · ");
-    el.modalPlayLink.href = game.prototypeUrl;
 
     el.modalImage.src = game.image;
     el.modalImage.alt = `${game.title} preview`;
@@ -564,30 +558,9 @@
     if (g) toggleBookmark(g.id);
   });
 
-  el.modalEmbedBtn.addEventListener("click", () => {
+  el.modalImage.addEventListener("click", () => {
     const g = state.filtered[state.modalIndex];
-    if (!g) return;
-    setEmbedState(!state.embedActive, g);
-  });
-
-  el.modalCopyBtn.addEventListener("click", async () => {
-    const g = state.filtered[state.modalIndex];
-    if (!g) return;
-    const spec = [
-      `${g.title} (${g.category}, ${g.difficulty})`,
-      g.description,
-      `Rules:\n${g.rules.map((r) => `- ${r}`).join("\n")}`,
-      `How to play: ${g.howToPlay}`,
-      `Prototype: ${g.prototypeUrl}`,
-    ].join("\n\n");
-    try {
-      await navigator.clipboard.writeText(spec);
-      el.modalCopyBtn.textContent = "Copied";
-      setTimeout(() => (el.modalCopyBtn.textContent = "Copy notes"), 1400);
-    } catch {
-      el.modalCopyBtn.textContent = "Copy failed";
-      setTimeout(() => (el.modalCopyBtn.textContent = "Copy notes"), 1400);
-    }
+    if (g) setEmbedState(true, g);
   });
 
   document.addEventListener("keydown", (e) => {
