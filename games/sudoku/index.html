@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sudoku</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+  <style>
+    .sudoku-grid {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      width: min(360px, 92vw);
+      aspect-ratio: 1;
+      border: 2px solid var(--ink);
+      background: var(--surface);
+    }
+    .scell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      font-size: 1.05rem;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+    .scell:nth-child(3n) { border-right: 2px solid var(--ink); }
+    .scell:nth-child(9n) { border-right: none; }
+    .scell.r-thick { border-bottom: 2px solid var(--ink); }
+    .scell.given { color: var(--ink); background: #f2efe7; }
+    .scell.user { color: var(--accent); }
+    .scell.selected { background: #dde8e3; }
+    .scell.conflict { background: #f3dcd5; color: #9c432b; }
+    .numpad {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .numpad .btn { min-width: 32px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Sudoku</span>
+      <div class="hud-stats">
+        <span>Time <strong id="timer">0:00</strong></span>
+        <span id="status">Solve the 9×9 grid</span>
+      </div>
+      <div class="hud-actions">
+        <select id="diffSel" class="hud-select" aria-label="Difficulty">
+          <option value="34">Easy</option>
+          <option value="44" selected>Medium</option>
+          <option value="52">Hard</option>
+        </select>
+        <button id="hintBtn" class="btn" type="button">Hint</button>
+        <button id="restartBtn" class="btn btn-primary" type="button">New Puzzle</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <div id="grid" class="sudoku-grid"></div>
+    </div>
+
+    <div class="numpad" id="numpad"></div>
+    <div class="controls-hint">Click a cell and press 1–9 (Backspace to clear)</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const gridEl = document.getElementById("grid");
+      const numpadEl = document.getElementById("numpad");
+      const timerEl = document.getElementById("timer");
+      const statusEl = document.getElementById("status");
+      const diffSel = document.getElementById("diffSel");
+      const hintBtn = document.getElementById("hintBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      let solution = [], board = [], given = [], selected = null, secs = 0, timerId = null;
+
+      function generateSolved() {
+        const base = [1,2,3,4,5,6,7,8,9];
+        const shuffle = (arr) => arr.sort(() => Math.random() - 0.5);
+        const rows = shuffle([0,1,2]).concat(shuffle([3,4,5]), shuffle([6,7,8]));
+        const cols = shuffle([0,1,2]).concat(shuffle([3,4,5]), shuffle([6,7,8]));
+        const nums = shuffle([...base]);
+        const pattern = (r, c) => (3 * (r % 3) + Math.floor(r / 3) + c) % 9;
+        return rows.map((r) => cols.map((c) => nums[pattern(r, c)]));
+      }
+
+      function newPuzzle() {
+        solution = generateSolved();
+        board = solution.map((r) => [...r]);
+        given = Array.from({ length: 9 }, () => Array(9).fill(true));
+        const blanks = Number(diffSel.value);
+        const cells = [];
+        for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) cells.push([r, c]);
+        cells.sort(() => Math.random() - 0.5);
+        for (let i = 0; i < blanks; i++) {
+          const [r, c] = cells[i];
+          board[r][c] = 0;
+          given[r][c] = false;
+        }
+        selected = null;
+        secs = 0;
+        clearInterval(timerId);
+        timerId = setInterval(() => {
+          secs++;
+          const m = Math.floor(secs / 60), s = String(secs % 60).padStart(2, "0");
+          timerEl.textContent = `${m}:${s}`;
+        }, 1000);
+        timerEl.textContent = "0:00";
+        statusEl.textContent = "In progress";
+        render();
+      }
+
+      function hasConflict(r, c, val) {
+        if (!val) return false;
+        for (let i = 0; i < 9; i++) {
+          if (i !== c && board[r][i] === val) return true;
+          if (i !== r && board[i][c] === val) return true;
+        }
+        const br = Math.floor(r / 3) * 3, bc = Math.floor(c / 3) * 3;
+        for (let rr = br; rr < br + 3; rr++) {
+          for (let cc = bc; cc < bc + 3; cc++) {
+            if ((rr !== r || cc !== c) && board[rr][cc] === val) return true;
+          }
+        }
+        return false;
+      }
+
+      function setVal(val) {
+        if (!selected) return;
+        const [r, c] = selected;
+        if (given[r][c]) return;
+        board[r][c] = val;
+        GameShell.tone(val ? 520 : 300, 0.03, "sine", 0.02);
+        render();
+        checkComplete();
+      }
+
+      function checkComplete() {
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            if (board[r][c] === 0 || hasConflict(r, c, board[r][c])) return;
+          }
+        }
+        clearInterval(timerId);
+        statusEl.textContent = "Solved!";
+        GameShell.tone(740, 0.22, "triangle", 0.05);
+      }
+
+      function render() {
+        gridEl.innerHTML = "";
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            const div = document.createElement("div");
+            div.className = "scell";
+            if (r === 2 || r === 5) div.classList.add("r-thick");
+            if (given[r][c]) div.classList.add("given");
+            else if (board[r][c]) div.classList.add("user");
+            if (selected && selected[0] === r && selected[1] === c) div.classList.add("selected");
+            if (hasConflict(r, c, board[r][c])) div.classList.add("conflict");
+            div.textContent = board[r][c] ? String(board[r][c]) : "";
+            div.addEventListener("click", () => { selected = [r, c]; render(); });
+            gridEl.appendChild(div);
+          }
+        }
+      }
+
+      for (let n = 1; n <= 9; n++) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn";
+        b.textContent = String(n);
+        b.addEventListener("click", () => setVal(n));
+        numpadEl.appendChild(b);
+      }
+      const clr = document.createElement("button");
+      clr.type = "button";
+      clr.className = "btn";
+      clr.textContent = "Clear";
+      clr.addEventListener("click", () => setVal(0));
+      numpadEl.appendChild(clr);
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key >= "1" && e.key <= "9") setVal(Number(e.key));
+        else if (e.key === "Backspace" || e.key === "Delete" || e.key === "0") setVal(0);
+      });
+
+      hintBtn.addEventListener("click", () => {
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            if (!given[r][c] && board[r][c] !== solution[r][c]) {
+              board[r][c] = solution[r][c];
+              selected = [r, c];
+              render();
+              checkComplete();
+              return;
+            }
+          }
+        }
+      });
+
+      diffSel.addEventListener("change", newPuzzle);
+      restartBtn.addEventListener("click", newPuzzle);
+      newPuzzle();
+    })();
+  </script>
+</body>
+</html>

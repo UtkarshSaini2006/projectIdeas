@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Battleship</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+  <style>
+    .boards {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .b-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .b-label { font-size: 0.8rem; font-weight: 600; color: var(--ink-muted); }
+    .nav-grid {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      width: min(260px, 44vw);
+      min-width: 210px;
+      aspect-ratio: 1;
+      border: 1.5px solid var(--slate);
+      background: #e4ecef;
+      gap: 1px;
+    }
+    .ncell {
+      background: #edf3f5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ncell.ship { background: #6d8592; }
+    .ncell.hit { background: #b86b4b; color: #fcfbf8; }
+    .ncell.miss { background: #cfdbe0; color: #5b6d75; }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Battleship</span>
+      <div class="hud-stats">
+        <span id="status">Fire on the enemy fleet</span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">New Fleet</button>
+      </div>
+    </div>
+
+    <div class="boards">
+      <div class="b-wrap">
+        <span class="b-label">Your Fleet</span>
+        <div id="myGrid" class="nav-grid"></div>
+      </div>
+      <div class="b-wrap">
+        <span class="b-label">Enemy Waters (Click to Fire)</span>
+        <div id="aiGrid" class="nav-grid"></div>
+      </div>
+    </div>
+
+    <div class="controls-hint">Sink all 5 ships (5, 4, 3, 3, 2) before the AI sinks yours</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const myGridEl = document.getElementById("myGrid");
+      const aiGridEl = document.getElementById("aiGrid");
+      const statusEl = document.getElementById("status");
+      const restartBtn = document.getElementById("restartBtn");
+
+      const SHIPS = [5, 4, 3, 3, 2];
+      let myBoard, aiBoard, myShots, aiShots, aiTargets, ended;
+
+      function placeFleet() {
+        const b = Array.from({ length: 10 }, () => Array(10).fill(0));
+        for (let idx = 0; idx < SHIPS.length; idx++) {
+          const len = SHIPS[idx];
+          while (true) {
+            const horiz = Math.random() < 0.5;
+            const r = Math.floor(Math.random() * (horiz ? 10 : 11 - len));
+            const c = Math.floor(Math.random() * (horiz ? 11 - len : 10));
+            let ok = true;
+            for (let k = 0; k < len; k++) {
+              if (b[r + (horiz ? 0 : k)][c + (horiz ? k : 0)] !== 0) { ok = false; break; }
+            }
+            if (ok) {
+              for (let k = 0; k < len; k++) b[r + (horiz ? 0 : k)][c + (horiz ? k : 0)] = idx + 1;
+              break;
+            }
+          }
+        }
+        return b;
+      }
+
+      function init() {
+        myBoard = placeFleet();
+        aiBoard = placeFleet();
+        myShots = Array.from({ length: 10 }, () => Array(10).fill(0)); // 0 none, 1 miss, 2 hit
+        aiShots = Array.from({ length: 10 }, () => Array(10).fill(0));
+        aiTargets = [];
+        ended = false;
+        statusEl.textContent = "Your turn — click enemy waters to fire";
+        render();
+      }
+
+      function allSunk(b, shots) {
+        for (let r = 0; r < 10; r++) for (let c = 0; c < 10; c++) {
+          if (b[r][c] > 0 && shots[r][c] !== 2) return false;
+        }
+        return true;
+      }
+
+      function playerFire(r, c) {
+        if (ended || myShots[r][c] !== 0) return;
+        const hit = aiBoard[r][c] > 0;
+        myShots[r][c] = hit ? 2 : 1;
+        GameShell.tone(hit ? 640 : 280, 0.06, hit ? "triangle" : "sine", 0.03);
+
+        if (allSunk(aiBoard, myShots)) {
+          ended = true;
+          statusEl.textContent = "Victory! Enemy fleet sunk!";
+          GameShell.tone(780, 0.22, "triangle", 0.05);
+          render();
+          return;
+        }
+
+        aiTurn();
+        render();
+      }
+
+      function aiTurn() {
+        let r, c;
+        while (aiTargets.length) {
+          const cand = aiTargets.shift();
+          if (aiShots[cand[0]][cand[1]] === 0) { [r, c] = cand; break; }
+        }
+        if (r === undefined) {
+          do {
+            r = Math.floor(Math.random() * 10);
+            c = Math.floor(Math.random() * 10);
+          } while (aiShots[r][c] !== 0);
+        }
+
+        const hit = myBoard[r][c] > 0;
+        aiShots[r][c] = hit ? 2 : 1;
+        if (hit) {
+          for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+            const nr = r + dr, nc = c + dc;
+            if (nr >= 0 && nr < 10 && nc >= 0 && nc < 10 && aiShots[nr][nc] === 0) {
+              aiTargets.push([nr, nc]);
+            }
+          }
+          statusEl.textContent = "Enemy scored a hit!";
+        } else {
+          statusEl.textContent = "Enemy missed — your turn";
+        }
+
+        if (allSunk(myBoard, aiShots)) {
+          ended = true;
+          statusEl.textContent = "Defeat — your fleet was sunk.";
+          GameShell.tone(150, 0.25, "sawtooth", 0.045);
+        }
+      }
+
+      function render() {
+        myGridEl.innerHTML = "";
+        aiGridEl.innerHTML = "";
+        for (let r = 0; r < 10; r++) {
+          for (let c = 0; c < 10; c++) {
+            const mc = document.createElement("div");
+            mc.className = "ncell";
+            if (myBoard[r][c] > 0) mc.classList.add("ship");
+            if (aiShots[r][c] === 2) { mc.classList.add("hit"); mc.textContent = "X"; }
+            else if (aiShots[r][c] === 1) { mc.classList.add("miss"); mc.textContent = "•"; }
+            myGridEl.appendChild(mc);
+
+            const ac = document.createElement("div");
+            ac.className = "ncell";
+            if (myShots[r][c] === 2) { ac.classList.add("hit"); ac.textContent = "X"; }
+            else if (myShots[r][c] === 1) { ac.classList.add("miss"); ac.textContent = "•"; }
+            else if (ended && aiBoard[r][c] > 0) ac.classList.add("ship");
+            ac.addEventListener("click", () => playerFire(r, c));
+            aiGridEl.appendChild(ac);
+          }
+        }
+      }
+
+      restartBtn.addEventListener("click", init);
+      init();
+    })();
+  </script>
+</body>
+</html>

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>2D Game Ideas</title>
-  <meta name="description" content="A calm collection of 155 2D game project ideas with rules, how to play, visuals, and live prototypes." />
+  <title>Classic 2D Games</title>
+  <meta name="description" content="A calm collection of 36 iconic, playable 2D browser games with rules, controls, and instant builds." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet" />
@@ -14,8 +14,8 @@
   <header class="site-header">
     <div class="container header-inner">
       <div class="brand">
-        <h1>2D Game Ideas</h1>
-        <p class="subtitle">155 playable 2D browser game concepts with rules, controls, and prototypes.</p>
+        <h1>Classic 2D Games</h1>
+        <p class="subtitle">36 iconic, playable 2D browser games with rules, controls, and instant builds.</p>
       </div>
 
       <nav class="header-actions" aria-label="Quick actions">
@@ -65,8 +65,8 @@
           <label class="sr-only" for="pageSizeSelect">Items per page</label>
           <select id="pageSizeSelect" class="control-select" aria-label="Items per page">
             <option value="all" selected>Show all</option>
+            <option value="12">12 per page</option>
             <option value="24">24 per page</option>
-            <option value="48">48 per page</option>
           </select>
 
           <div class="view-toggle" role="group" aria-label="Layout">
@@ -99,7 +99,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>155 2D browser game ideas · Vanilla HTML, CSS &amp; JavaScript</span>
+      <span>36 iconic playable 2D browser games · Vanilla HTML, CSS &amp; JavaScript</span>
       <a href="#top" class="text-link" onclick="window.scrollTo({top:0,behavior:'smooth'});return false;">Top</a>
     </div>
   </footer>
@@ -121,13 +121,13 @@
         <div class="modal-media">
           <img id="modalImage" src="" alt="" />
           <div id="modalIframeWrap" class="iframe-wrap" hidden>
-            <iframe id="modalIframe" title="Playable 2D Prototype" sandbox="allow-scripts allow-same-origin allow-pointer-lock allow-popups" loading="lazy"></iframe>
+            <iframe id="modalIframe" title="Playable 2D Game" loading="lazy"></iframe>
           </div>
           <div class="modal-media-actions">
-            <a id="modalPlayLink" class="primary-btn" href="#" target="_blank" rel="noopener noreferrer">
-              Open prototype ↗
+            <button id="modalEmbedBtn" class="primary-btn" type="button">Play here</button>
+            <a id="modalPlayLink" class="quiet-btn" href="#" target="_blank" rel="noopener noreferrer">
+              Full screen ↗
             </a>
-            <button id="modalEmbedBtn" class="quiet-btn" type="button">Preview here</button>
             <button id="modalCopyBtn" class="quiet-btn" type="button">Copy notes</button>
           </div>
         </div>

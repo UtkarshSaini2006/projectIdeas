@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chrome Dino Run</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Chrome Dino Run</span>
+      <div class="hud-stats">
+        <span>Score <strong id="score">0</strong></span>
+        <span>Best <strong id="best">0</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">Restart</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="640" height="280"></canvas>
+      <div id="overlay" class="overlay">
+        <h2 id="ovTitle">Chrome Dino Run</h2>
+        <p id="ovCopy">Sprint across the desert, jump over cacti, and duck beneath flying pterodactyls.</p>
+        <button id="startBtn" class="btn btn-primary" type="button">Start Running</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">Space / Up Arrow to jump · Down Arrow to duck</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score");
+      const bestEl = document.getElementById("best");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      const GROUND_Y = 232;
+      const dino = { x: 64, y: GROUND_Y, w: 34, h: 42, vy: 0, ducking: false, grounded: true };
+      let obstacles = [];
+      let speed = 290;
+      let dist = 0;
+      let score = 0;
+      let best = GameShell.loadBest("dino-run", 0);
+      let spawnTimer = 0.8;
+      let running = false;
+      const keys = {};
+
+      function startGame() {
+        dino.y = GROUND_Y;
+        dino.vy = 0;
+        dino.grounded = true;
+        dino.ducking = false;
+        obstacles = [];
+        speed = 290;
+        dist = 0;
+        score = 0;
+        spawnTimer = 0.8;
+        updateHud();
+        overlay.hidden = true;
+        running = true;
+      }
+
+      function jump() {
+        if (!running || !dino.grounded) return;
+        dino.vy = -560;
+        dino.grounded = false;
+        GameShell.tone(520, 0.05, "square", 0.025);
+      }
+
+      function updateHud() {
+        scoreEl.textContent = score;
+        if (score > best) {
+          best = score;
+          GameShell.saveBest("dino-run", best);
+        }
+        bestEl.textContent = best;
+      }
+
+      function update(dt) {
+        speed = Math.min(640, speed + 8 * dt);
+        dist += speed * dt;
+        const newScore = Math.floor(dist / 16);
+        if (newScore !== score) {
+          score = newScore;
+          if (score > 0 && score % 100 === 0) GameShell.tone(720, 0.1, "triangle", 0.035);
+          updateHud();
+        }
+
+        dino.ducking = Boolean(keys.ArrowDown || keys.s || keys.S);
+        const grav = dino.ducking && !dino.grounded ? 2600 : 1580;
+        dino.vy += grav * dt;
+        dino.y += dino.vy * dt;
+        if (dino.y >= GROUND_Y) {
+          dino.y = GROUND_Y;
+          dino.vy = 0;
+          dino.grounded = true;
+        }
+
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          const isBird = score > 80 && Math.random() < 0.28;
+          if (isBird) {
+            const heights = [GROUND_Y - 26, GROUND_Y - 58, GROUND_Y - 82];
+            const hy = heights[Math.floor(Math.random() * heights.length)];
+            obstacles.push({ type: "bird", x: canvas.width + 20, y: hy - 18, w: 34, h: 18 });
+          } else {
+            const count = Math.random() < 0.35 ? 2 : 1;
+            const h = 30 + Math.floor(Math.random() * 18);
+            obstacles.push({ type: "cactus", x: canvas.width + 20, y: GROUND_Y - h, w: count * 16 + 4, h });
+          }
+          spawnTimer = Math.max(0.62, 1.35 - (speed - 290) / 550) + Math.random() * 0.45;
+        }
+
+        const dh = dino.ducking && dino.grounded ? 24 : dino.h;
+        const dw = dino.ducking && dino.grounded ? 44 : dino.w;
+        const db = { x: dino.x + 6, y: dino.y - dh + 4, w: dw - 12, h: dh - 8 };
+
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const o = obstacles[i];
+          o.x -= speed * dt;
+          if (db.x < o.x + o.w - 3 && db.x + db.w > o.x + 3 && db.y < o.y + o.h - 3 && db.y + db.h > o.y + 3) {
+            running = false;
+            GameShell.tone(150, 0.24, "sawtooth", 0.045);
+            ovTitle.textContent = "Game Over";
+            ovCopy.textContent = `Distance score: ${score}`;
+            startBtn.textContent = "Run Again";
+            overlay.hidden = false;
+            return;
+          }
+          if (o.x + o.w < -20) obstacles.splice(i, 1);
+        }
+      }
+
+      function draw() {
+        const night = Math.floor(score / 400) % 2 === 1;
+        ctx.fillStyle = night ? "#1d1f1c" : "#fcfbf8";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const ink = night ? "#e8e6df" : "#232421";
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, GROUND_Y);
+        ctx.lineTo(canvas.width, GROUND_Y);
+        ctx.stroke();
+
+        // Obstacles
+        for (const o of obstacles) {
+          if (o.type === "cactus") {
+            ctx.fillStyle = night ? "#7da698" : "#2d5a4c";
+            ctx.beginPath();
+            ctx.roundRect(o.x, o.y, o.w, o.h, 4);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = night ? "#c9785a" : "#3a5a6b";
+            ctx.beginPath();
+            ctx.moveTo(o.x, o.y + 10);
+            ctx.lineTo(o.x + 16, o.y);
+            ctx.lineTo(o.x + o.w, o.y + 8);
+            ctx.lineTo(o.x + 14, o.y + o.h);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+
+        // Dino
+        ctx.fillStyle = ink;
+        if (dino.ducking && dino.grounded) {
+          ctx.beginPath();
+          ctx.roundRect(dino.x, dino.y - 24, 44, 24, 4);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.roundRect(dino.x + 10, dino.y - 42, 22, 16, 3);
+          ctx.roundRect(dino.x, dino.y - 28, 26, 20, 4);
+          ctx.fill();
+          const step = running && dino.grounded && Math.floor(dist / 24) % 2 === 0;
+          ctx.fillRect(dino.x + 4, dino.y - 10, 6, step ? 10 : 6);
+          ctx.fillRect(dino.x + 16, dino.y - 10, 6, step ? 6 : 10);
+        }
+        ctx.fillStyle = night ? "#1d1f1c" : "#fcfbf8";
+        ctx.fillRect(dino.x + (dino.ducking ? 34 : 24), dino.y - (dino.ducking ? 19 : 37), 3, 3);
+      }
+
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (running) update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener("keydown", (e) => {
+        keys[e.key] = true;
+        if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+          if (!running && !overlay.hidden) startGame();
+          else jump();
+        }
+      });
+      window.addEventListener("keyup", (e) => { keys[e.key] = false; });
+      canvas.addEventListener("pointerdown", () => { if (running) jump(); });
+      startBtn.addEventListener("click", startGame);
+      restartBtn.addEventListener("click", startGame);
+
+      updateHud();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

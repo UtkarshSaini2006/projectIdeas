@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="480" height="300">
+  <rect width="480" height="300" fill="#1f211e"/>
+  <circle cx="195" cy="160" r="14" fill="#7da698"/>
+  <line x1="205" y1="154" x2="340" y2="88" stroke="#c59646" stroke-width="2.5" stroke-dasharray="10 6"/>
+  <circle cx="345" cy="86" r="13" fill="#b86b4b"/>
+  <circle cx="341" cy="83" r="2.5" fill="#1f211e"/><circle cx="349" cy="83" r="2.5" fill="#1f211e"/>
+  <circle cx="365" cy="165" r="13" fill="#b86b4b"/>
+  <circle cx="361" cy="162" r="2.5" fill="#1f211e"/><circle cx="369" cy="162" r="2.5" fill="#1f211e"/>
+  <circle cx="315" cy="215" r="13" fill="#b86b4b"/>
+  <circle cx="311" cy="212" r="2.5" fill="#1f211e"/><circle cx="319" cy="212" r="2.5" fill="#1f211e"/>
+  <circle cx="115" cy="82" r="13" fill="#b86b4b"/>
+  <circle cx="111" cy="79" r="2.5" fill="#1f211e"/><circle cx="119" cy="79" r="2.5" fill="#1f211e"/>
+  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#e8e4da" opacity="0.5">Strategy & Shooter</text>
+</svg>

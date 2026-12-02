@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sokoban</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Sokoban</span>
+      <div class="hud-stats">
+        <span>Level <strong id="level">1/6</strong></span>
+        <span>Moves <strong id="moves">0</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="undoBtn" class="btn" type="button">Undo (Z)</button>
+        <button id="prevBtn" class="btn" type="button">Prev</button>
+        <button id="nextBtn" class="btn" type="button">Next</button>
+        <button id="restartBtn" class="btn btn-primary" type="button">Restart (R)</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="460" height="380"></canvas>
+      <div id="overlay" class="overlay" hidden>
+        <h2 id="ovTitle">Level Clear!</h2>
+        <p id="ovCopy">All crates are on their targets.</p>
+        <button id="nextLvlBtn" class="btn btn-primary" type="button">Next Level</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">Arrow Keys or WASD to push crates · Z to undo · R to restart</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const levelEl = document.getElementById("level");
+      const movesEl = document.getElementById("moves");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const nextLvlBtn = document.getElementById("nextLvlBtn");
+      const undoBtn = document.getElementById("undoBtn");
+      const prevBtn = document.getElementById("prevBtn");
+      const nextBtn = document.getElementById("nextBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      // # wall, . target, $ crate, * crate on target, @ player
+      const LEVELS = [
+        [
+          "  ##### ",
+          "###   # ",
+          "#.@$  # ",
+          "### $.# ",
+          "#.##$ # ",
+          "# # . ##",
+          "#$ *$$.#",
+          "#   .  #",
+          "########",
+        ],
+        [
+          "#####  ",
+          "#   #  ",
+          "#@$.#  ",
+          "#  $###",
+          "### . #",
+          "  #   #",
+          "  #####",
+        ],
+        [
+          "  ###### ",
+          "  #    # ",
+          "  # ## # ",
+          "### $ .# ",
+          "# @$$ .# ",
+          "#   ##.# ",
+          "######## ",
+        ],
+        [
+          "#######",
+          "#     #",
+          "# .$. #",
+          "# $@$ #",
+          "# .$. #",
+          "#     #",
+          "#######",
+        ],
+        [
+          "  #####  ",
+          "###   ###",
+          "# . $ . #",
+          "# $ @ $ #",
+          "# . $ . #",
+          "###   ###",
+          "  #####  ",
+        ],
+        [
+          "######## ",
+          "#   #  # ",
+          "# $  $ # ",
+          "## #..## ",
+          "#  #.. # ",
+          "# $ @ $ #",
+          "#   #   #",
+          "#########",
+        ],
+      ];
+
+      let lvlIdx = 0, walls, targets, crates, player, history, moves, rows, cols;
+
+      function loadLevel(i) {
+        lvlIdx = (i + LEVELS.length) % LEVELS.length;
+        const map = LEVELS[lvlIdx];
+        rows = map.length;
+        cols = Math.max(...map.map((r) => r.length));
+        walls = new Set();
+        targets = new Set();
+        crates = new Set();
+        history = [];
+        moves = 0;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < map[r].length; c++) {
+            const ch = map[r][c];
+            const k = `${c},${r}`;
+            if (ch === "#") walls.add(k);
+            else if (ch === ".") targets.add(k);
+            else if (ch === "$") crates.add(k);
+            else if (ch === "*") { crates.add(k); targets.add(k); }
+            else if (ch === "@") player = { x: c, y: r };
+          }
+        }
+        overlay.hidden = true;
+        updateHud();
+        draw();
+      }
+
+      function updateHud() {
+        levelEl.textContent = `${lvlIdx + 1}/${LEVELS.length}`;
+        movesEl.textContent = moves;
+      }
+
+      function move(dx, dy) {
+        if (!overlay.hidden) return;
+        const nx = player.x + dx, ny = player.y + dy;
+        const nk = `${nx},${ny}`;
+        if (walls.has(nk)) return;
+
+        const snap = { player: { ...player }, crates: new Set(crates), moves };
+        if (crates.has(nk)) {
+          const bx = nx + dx, by = ny + dy;
+          const bk = `${bx},${by}`;
+          if (walls.has(bk) || crates.has(bk)) return;
+          crates.delete(nk);
+          crates.add(bk);
+          GameShell.tone(320, 0.04, "triangle", 0.025);
+        } else {
+          GameShell.tone(440, 0.02, "sine", 0.015);
+        }
+        history.push(snap);
+        player = { x: nx, y: ny };
+        moves++;
+        updateHud();
+        draw();
+
+        if ([...targets].every((t) => crates.has(t))) {
+          GameShell.tone(720, 0.2, "triangle", 0.05);
+          ovTitle.textContent = lvlIdx === LEVELS.length - 1 ? "All Levels Cleared!" : "Warehouse Cleared!";
+          ovCopy.textContent = `Solved in ${moves} moves.`;
+          nextLvlBtn.textContent = lvlIdx === LEVELS.length - 1 ? "Play from Level 1" : "Next Level";
+          overlay.hidden = false;
+        }
+      }
+
+      function undo() {
+        if (!history.length || !overlay.hidden) return;
+        const s = history.pop();
+        player = s.player;
+        crates = s.crates;
+        moves = s.moves;
+        updateHud();
+        draw();
+      }
+
+      function draw() {
+        ctx.fillStyle = "#fcfbf8";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const tile = Math.min(44, Math.floor((canvas.width - 40) / cols), Math.floor((canvas.height - 40) / rows));
+        const ox = Math.floor((canvas.width - cols * tile) / 2);
+        const oy = Math.floor((canvas.height - rows * tile) / 2);
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const k = `${c},${r}`;
+            const x = ox + c * tile, y = oy + r * tile;
+            if (walls.has(k)) {
+              ctx.fillStyle = "#3a5a6b";
+              ctx.fillRect(x + 1, y + 1, tile - 2, tile - 2);
+            } else {
+              ctx.fillStyle = "#f2efe7";
+              ctx.fillRect(x, y, tile, tile);
+              ctx.strokeStyle = "#e2ddd2";
+              ctx.strokeRect(x, y, tile, tile);
+            }
+            if (targets.has(k)) {
+              ctx.strokeStyle = "#b86b4b";
+              ctx.lineWidth = 2.5;
+              ctx.beginPath();
+              ctx.arc(x + tile / 2, y + tile / 2, tile * 0.22, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            if (crates.has(k)) {
+              const onGoal = targets.has(k);
+              ctx.fillStyle = onGoal ? "#2d5a4c" : "#c59646";
+              ctx.beginPath();
+              ctx.roundRect(x + 4, y + 4, tile - 8, tile - 8, 5);
+              ctx.fill();
+              ctx.strokeStyle = "#232421";
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+            }
+          }
+        }
+
+        const px = ox + player.x * tile + tile / 2;
+        const py = oy + player.y * tile + tile / 2;
+        ctx.fillStyle = "#232421";
+        ctx.beginPath();
+        ctx.arc(px, py, tile * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") move(0, -1);
+        else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") move(0, 1);
+        else if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") move(-1, 0);
+        else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") move(1, 0);
+        else if (e.key === "z" || e.key === "Z") undo();
+        else if (e.key === "r" || e.key === "R") loadLevel(lvlIdx);
+      });
+
+      undoBtn.addEventListener("click", undo);
+      prevBtn.addEventListener("click", () => loadLevel(lvlIdx - 1));
+      nextBtn.addEventListener("click", () => loadLevel(lvlIdx + 1));
+      restartBtn.addEventListener("click", () => loadLevel(lvlIdx));
+      nextLvlBtn.addEventListener("click", () => loadLevel(lvlIdx + 1));
+
+      loadLevel(0);
+    })();
+  </script>
+</body>
+</html>

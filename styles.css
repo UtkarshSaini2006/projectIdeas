@@ -366,6 +366,7 @@ select:focus-visible {
   background: var(--surface-muted);
   border-bottom: 1px solid var(--border);
   overflow: hidden;
+  cursor: pointer;
 }
 
 .games-grid.list-view .card-media {
@@ -566,12 +567,21 @@ select:focus-visible {
 }
 
 .modal-dialog {
-  width: min(880px, 100%);
-  max-height: 90vh;
+  width: min(920px, 100%);
+  max-height: 92vh;
   overflow-y: auto;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
+  transition: width 0.18s ease;
+}
+
+.modal-dialog.playing {
+  width: min(1080px, 96vw);
+}
+
+.modal-dialog.playing .modal-body {
+  grid-template-columns: 1.55fr 0.85fr;
 }
 
 .modal-header {
@@ -617,11 +627,11 @@ select:focus-visible {
 
 .iframe-wrap {
   width: 100%;
-  aspect-ratio: 16 / 10;
+  height: min(560px, 68vh);
   border-radius: var(--radius-sm);
   overflow: hidden;
   border: 1px solid var(--border);
-  background: #111;
+  background: var(--bg);
 }
 
 .iframe-wrap iframe {

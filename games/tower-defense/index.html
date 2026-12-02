@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tower Defense</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Tower Defense</span>
+      <div class="hud-stats">
+        <span>Gold <strong id="gold">120</strong></span>
+        <span>Lives <strong id="lives">15</strong></span>
+        <span>Wave <strong id="wave">1/10</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="tArrow" class="btn active" type="button">Arrow ($40)</button>
+        <button id="tCannon" class="btn" type="button">Cannon ($70)</button>
+        <button id="tFrost" class="btn" type="button">Frost ($55)</button>
+        <button id="waveBtn" class="btn btn-primary" type="button">Send Wave</button>
+        <button id="restartBtn" class="btn" type="button">Reset</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="600" height="400"></canvas>
+      <div id="overlay" class="overlay" hidden>
+        <h2 id="ovTitle">Victory!</h2>
+        <p id="ovCopy"></p>
+        <button id="againBtn" class="btn btn-primary" type="button">Play Again</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">Select a tower type above, click grass pads to build, then Send Wave</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const goldEl = document.getElementById("gold");
+      const livesEl = document.getElementById("lives");
+      const waveEl = document.getElementById("wave");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const againBtn = document.getElementById("againBtn");
+      const waveBtn = document.getElementById("waveBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      const TYPES = {
+        arrow:  { cost: 40, range: 115, rate: 0.48, dmg: 18, color: "#2d5a4c", splash: 0, slow: 0 },
+        cannon: { cost: 70, range: 130, rate: 1.15, dmg: 44, color: "#b86b4b", splash: 48, slow: 0 },
+        frost:  { cost: 55, range: 105, rate: 0.72, dmg: 12, color: "#3a5a6b", splash: 0, slow: 2.0 },
+      };
+
+      const PATH = [
+        { x: -10, y: 110 }, { x: 180, y: 110 }, { x: 180, y: 290 },
+        { x: 370, y: 290 }, { x: 370, y: 90 }, { x: 615, y: 90 },
+      ];
+
+      const PADS = [
+        [110,60],[110,165],[240,165],[240,235],[285,345],
+        [310,190],[310,95],[435,150],[435,245],[500,150],
+      ];
+
+      let selectedType = "arrow", gold, lives, wave, towers, enemies, bullets, spawning, waveTimer, ended;
+
+      function selectType(t) {
+        selectedType = t;
+        document.getElementById("tArrow").classList.toggle("active", t === "arrow");
+        document.getElementById("tCannon").classList.toggle("active", t === "cannon");
+        document.getElementById("tFrost").classList.toggle("active", t === "frost");
+      }
+
+      function init() {
+        gold = 120;
+        lives = 15;
+        wave = 0;
+        towers = [];
+        enemies = [];
+        bullets = [];
+        spawning = 0;
+        waveTimer = 0;
+        ended = false;
+        overlay.hidden = true;
+        updateHud();
+      }
+
+      function updateHud() {
+        goldEl.textContent = gold;
+        livesEl.textContent = lives;
+        waveEl.textContent = `${Math.max(1, wave)}/10`;
+      }
+
+      function sendWave() {
+        if (ended || spawning > 0 || enemies.length > 0) return;
+        if (wave >= 10) return;
+        wave++;
+        spawning = 6 + wave * 2;
+        waveTimer = 0;
+        updateHud();
+      }
+
+      function update(dt) {
+        if (ended) return;
+        if (spawning > 0) {
+          waveTimer -= dt;
+          if (waveTimer <= 0) {
+            const hp = 45 + wave * 26;
+            const speed = 52 + wave * 4;
+            enemies.push({ x: PATH[0].x, y: PATH[0].y, seg: 1, hp, maxHp: hp, speed, slow: 0 });
+            spawning--;
+            waveTimer = Math.max(0.45, 0.9 - wave * 0.04);
+          }
+        }
+
+        // Enemies move
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const e = enemies[i];
+          if (e.slow > 0) e.slow -= dt;
+          const spd = e.speed * (e.slow > 0 ? 0.55 : 1);
+          const target = PATH[e.seg];
+          const dx = target.x - e.x, dy = target.y - e.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= spd * dt) {
+            e.x = target.x; e.y = target.y;
+            e.seg++;
+            if (e.seg >= PATH.length) {
+              enemies.splice(i, 1);
+              lives--;
+              GameShell.tone(160, 0.14, "sawtooth", 0.04);
+              updateHud();
+              if (lives <= 0) {
+                ended = true;
+                ovTitle.textContent = "Base Overrun";
+                ovCopy.textContent = `Reached Wave ${wave} of 10.`;
+                overlay.hidden = false;
+                return;
+              }
+            }
+          } else {
+            e.x += (dx / dist) * spd * dt;
+            e.y += (dy / dist) * spd * dt;
+          }
+        }
+
+        // Towers fire
+        for (const t of towers) {
+          t.cd = Math.max(0, t.cd - dt);
+          if (t.cd > 0) continue;
+          const tgt = enemies.find((e) => Math.hypot(e.x - t.x, e.y - t.y) <= t.range);
+          if (tgt) {
+            t.cd = t.rate;
+            bullets.push({ x: t.x, y: t.y, tgt, dmg: t.dmg, splash: t.splash, slow: t.slow, color: t.color });
+            GameShell.tone(t.splash ? 220 : 540, 0.03, "sine", 0.02);
+          }
+        }
+
+        // Bullets
+        for (let i = bullets.length - 1; i >= 0; i--) {
+          const b = bullets[i];
+          if (!enemies.includes(b.tgt)) { bullets.splice(i, 1); continue; }
+          const dx = b.tgt.x - b.x, dy = b.tgt.y - b.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 10) {
+            if (b.splash > 0) {
+              for (const e of enemies) {
+                if (Math.hypot(e.x - b.tgt.x, e.y - b.tgt.y) <= b.splash) e.hp -= b.dmg;
+              }
+            } else {
+              b.tgt.hp -= b.dmg;
+              if (b.slow > 0) b.tgt.slow = b.slow;
+            }
+            for (let j = enemies.length - 1; j >= 0; j--) {
+              if (enemies[j].hp <= 0) {
+                enemies.splice(j, 1);
+                gold += 14;
+                updateHud();
+              }
+            }
+            bullets.splice(i, 1);
+          } else {
+            b.x += (dx / dist) * 320 * dt;
+            b.y += (dy / dist) * 320 * dt;
+          }
+        }
+
+        if (wave >= 10 && spawning === 0 && enemies.length === 0 && !ended) {
+          ended = true;
+          GameShell.tone(760, 0.25, "triangle", 0.05);
+          ovTitle.textContent = "Defense Complete!";
+          ovCopy.textContent = `Cleared all 10 waves with ${lives} lives remaining.`;
+          overlay.hidden = false;
+        }
+      }
+
+      function draw() {
+        ctx.fillStyle = "#eef2ec";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Road
+        ctx.strokeStyle = "#d8d2c5";
+        ctx.lineWidth = 34;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        PATH.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+        ctx.stroke();
+
+        // Pads
+        for (const [px, py] of PADS) {
+          ctx.fillStyle = "#fcfbf8";
+          ctx.strokeStyle = "#c9c2b3";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(px - 16, py - 16, 32, 32, 6);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Towers
+        for (const t of towers) {
+          ctx.fillStyle = t.color;
+          ctx.beginPath();
+          ctx.roundRect(t.x - 13, t.y - 13, 26, 26, 6);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(35,36,33,0.12)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, t.range, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Enemies
+        for (const e of enemies) {
+          ctx.fillStyle = e.slow > 0 ? "#3a5a6b" : "#b86b4b";
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#232421";
+          ctx.fillRect(e.x - 10, e.y - 16, 20, 3);
+          ctx.fillStyle = "#2d5a4c";
+          ctx.fillRect(e.x - 10, e.y - 16, 20 * Math.max(0, e.hp / e.maxHp), 3);
+        }
+
+        // Bullets
+        for (const b of bullets) {
+          ctx.fillStyle = b.color;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.splash ? 5 : 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      canvas.addEventListener("pointerdown", (e) => {
+        if (ended) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+        const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+        const pad = PADS.find(([px, py]) => Math.hypot(px - x, py - y) < 22);
+        if (!pad) return;
+        if (towers.some((t) => t.x === pad[0] && t.y === pad[1])) return;
+        const spec = TYPES[selectedType];
+        if (gold < spec.cost) return;
+        gold -= spec.cost;
+        towers.push({ x: pad[0], y: pad[1], ...spec, cd: 0 });
+        GameShell.tone(580, 0.05, "triangle", 0.03);
+        updateHud();
+      });
+
+      document.getElementById("tArrow").addEventListener("click", () => selectType("arrow"));
+      document.getElementById("tCannon").addEventListener("click", () => selectType("cannon"));
+      document.getElementById("tFrost").addEventListener("click", () => selectType("frost"));
+      waveBtn.addEventListener("click", sendWave);
+      restartBtn.addEventListener("click", init);
+      againBtn.addEventListener("click", init);
+
+      init();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

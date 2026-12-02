@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="480" height="300">
+  <rect width="480" height="300" fill="#f1eee7"/>
+  <rect x="135" y="44" width="210" height="210" rx="8" fill="#ded9cc" stroke="#cbc5b8" stroke-width="1.5"/>
+  <rect x="144" y="53" width="44" height="44" rx="5" fill="#2d5a4c" stroke="#cbc5b8"/>
+  <text x="166" y="81" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="600" fill="#fcfbf8">1</text>
+  <rect x="192" y="53" width="44" height="44" rx="5" fill="#2d5a4c" stroke="#cbc5b8"/>
+  <text x="214" y="81" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="600" fill="#fcfbf8">2</text>
+  <rect x="240" y="53" width="44" height="44" rx="5" fill="#2d5a4c" stroke="#cbc5b8"/>
+  <text x="262" y="81" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="600" fill="#fcfbf8">3</text>
+  <rect x="288" y="53" width="44" height="44" rx="5" fill="#2d5a4c" stroke="#cbc5b8"/>
+  <text x="310" y="81" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="600" fill="#fcfbf8">4</text>
+  <rect x="144" y="101" width="44" height="44" rx="5" fill="#2d5a4c" stroke="#cbc5b8"/>
+  <text x="166" y="129" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="600" fill="#fcfbf8">5</text>
+  <rect x="192" y="101" width="44" height="44" rx="5" fill="#2d5a4c" stroke="#cbc5b8"/>
+  <text x="214" y="129" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="600" fill="#fcfbf8">6</text>
+  <rect x="240" y="101" width="44" height="44" rx="5" fill="#2d5a4c" stroke="#cbc5b8"/>
+  <text x="262" y="129" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="600" fill="#fcfbf8">7</text>
+  <rect x="288" y="101" width="44" height="44" rx="5" fill="#2d5a4c" stroke="#cbc5b8"/>
+  <text x="310" y="129" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="600" fill="#fcfbf8">8</text>
+  <rect x="144" y="149" width="44" height="44" rx="5" fill="#2d5a4c" stroke="#cbc5b8"/>
+  <text x="166" y="177" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="600" fill="#fcfbf8">9</text>
+  <rect x="192" y="149" width="44" height="44" rx="5" fill="#2d5a4c" stroke="#cbc5b8"/>
+  <text x="214" y="177" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="600" fill="#fcfbf8">10</text>
+  <rect x="240" y="149" width="44" height="44" rx="5" fill="#fcfbf8" stroke="#cbc5b8"/>
+  <text x="262" y="177" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="600" fill="#232421">12</text>
+  <rect x="288" y="149" width="44" height="44" rx="5" fill="#fcfbf8" stroke="#cbc5b8"/>
+  <text x="310" y="177" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="600" fill="#232421">15</text>
+  <rect x="144" y="197" width="44" height="44" rx="5" fill="#2d5a4c" stroke="#cbc5b8"/>
+  <text x="166" y="225" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="600" fill="#fcfbf8">13</text>
+  <rect x="192" y="197" width="44" height="44" rx="5" fill="#2d5a4c" stroke="#cbc5b8"/>
+  <text x="214" y="225" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="600" fill="#fcfbf8">14</text>
+  <rect x="240" y="197" width="44" height="44" rx="5" fill="#fcfbf8" stroke="#cbc5b8"/>
+  <text x="262" y="225" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="600" fill="#232421">11</text>
+  <rect x="288" y="197" width="44" height="44" rx="5" fill="#cbc5b8" opacity="0.45"/>
+  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#232421" opacity="0.5">Puzzle</text>
+</svg>

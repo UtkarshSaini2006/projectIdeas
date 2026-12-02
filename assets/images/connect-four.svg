@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="480" height="300">
+  <rect width="480" height="300" fill="#f1eee7"/>
+  <rect x="122" y="48" width="236" height="202" rx="10" fill="#3a5a6b"/>
+  <circle cx="144" cy="70" r="12" fill="#f1eee7"/>
+  <circle cx="176" cy="70" r="12" fill="#f1eee7"/>
+  <circle cx="208" cy="70" r="12" fill="#f1eee7"/>
+  <circle cx="240" cy="70" r="12" fill="#f1eee7"/>
+  <circle cx="272" cy="70" r="12" fill="#f1eee7"/>
+  <circle cx="304" cy="70" r="12" fill="#f1eee7"/>
+  <circle cx="336" cy="70" r="12" fill="#f1eee7"/>
+  <circle cx="144" cy="101" r="12" fill="#f1eee7"/>
+  <circle cx="176" cy="101" r="12" fill="#f1eee7"/>
+  <circle cx="208" cy="101" r="12" fill="#f1eee7"/>
+  <circle cx="240" cy="101" r="12" fill="#f1eee7"/>
+  <circle cx="272" cy="101" r="12" fill="#f1eee7"/>
+  <circle cx="304" cy="101" r="12" fill="#f1eee7"/>
+  <circle cx="336" cy="101" r="12" fill="#f1eee7"/>
+  <circle cx="144" cy="132" r="12" fill="#f1eee7"/>
+  <circle cx="176" cy="132" r="12" fill="#f1eee7"/>
+  <circle cx="208" cy="132" r="12" fill="#f1eee7"/>
+  <circle cx="240" cy="132" r="12" fill="#2d5a4c"/>
+  <circle cx="272" cy="132" r="12" fill="#f1eee7"/>
+  <circle cx="304" cy="132" r="12" fill="#f1eee7"/>
+  <circle cx="336" cy="132" r="12" fill="#f1eee7"/>
+  <circle cx="144" cy="163" r="12" fill="#f1eee7"/>
+  <circle cx="176" cy="163" r="12" fill="#f1eee7"/>
+  <circle cx="208" cy="163" r="12" fill="#b86b4b"/>
+  <circle cx="240" cy="163" r="12" fill="#b86b4b"/>
+  <circle cx="272" cy="163" r="12" fill="#2d5a4c"/>
+  <circle cx="304" cy="163" r="12" fill="#f1eee7"/>
+  <circle cx="336" cy="163" r="12" fill="#f1eee7"/>
+  <circle cx="144" cy="194" r="12" fill="#f1eee7"/>
+  <circle cx="176" cy="194" r="12" fill="#f1eee7"/>
+  <circle cx="208" cy="194" r="12" fill="#2d5a4c"/>
+  <circle cx="240" cy="194" r="12" fill="#b86b4b"/>
+  <circle cx="272" cy="194" r="12" fill="#2d5a4c"/>
+  <circle cx="304" cy="194" r="12" fill="#f1eee7"/>
+  <circle cx="336" cy="194" r="12" fill="#f1eee7"/>
+  <circle cx="144" cy="225" r="12" fill="#b86b4b"/>
+  <circle cx="176" cy="225" r="12" fill="#2d5a4c"/>
+  <circle cx="208" cy="225" r="12" fill="#b86b4b"/>
+  <circle cx="240" cy="225" r="12" fill="#b86b4b"/>
+  <circle cx="272" cy="225" r="12" fill="#2d5a4c"/>
+  <circle cx="304" cy="225" r="12" fill="#f1eee7"/>
+  <circle cx="336" cy="225" r="12" fill="#f1eee7"/>
+  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#232421" opacity="0.5">Board & Card</text>
+</svg>

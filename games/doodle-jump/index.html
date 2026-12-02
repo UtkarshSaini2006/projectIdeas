@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Doodle Jump</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Doodle Jump</span>
+      <div class="hud-stats">
+        <span>Height <strong id="score">0</strong></span>
+        <span>Best <strong id="best">0</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">Restart</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="380" height="520"></canvas>
+      <div id="overlay" class="overlay">
+        <h2 id="ovTitle">Doodle Jump</h2>
+        <p id="ovCopy">Bounce upward across normal, moving, breakable, and spring platforms. Wrap around screen edges.</p>
+        <button id="startBtn" class="btn btn-primary" type="button">Start Climbing</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">Left / Right or A / D (or move pointer) to steer</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score");
+      const bestEl = document.getElementById("best");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      const PW = 64, PH = 11;
+      let player, platforms, score, best = GameShell.loadBest("doodle-jump", 0), running = false;
+      const keys = {};
+
+      function makePlatform(y, forceSolid = false) {
+        const x = 14 + Math.random() * (canvas.width - PW - 28);
+        let type = "solid";
+        if (!forceSolid) {
+          const r = Math.random();
+          if (r < 0.16) type = "moving";
+          else if (r < 0.28) type = "break";
+        }
+        const spring = type === "solid" && Math.random() < 0.12;
+        return { x, y, w: PW, h: PH, type, vx: type === "moving" ? (Math.random() < 0.5 ? 85 : -85) : 0, spring, broken: false };
+      }
+
+      function startGame() {
+        player = { x: canvas.width / 2 - 14, y: 420, w: 28, h: 28, vx: 0, vy: -520 };
+        platforms = [{ x: canvas.width / 2 - PW / 2, y: 470, w: PW, h: PH, type: "solid", vx: 0, spring: false, broken: false }];
+        let y = 415;
+        while (y > -60) {
+          platforms.push(makePlatform(y));
+          y -= 52 + Math.random() * 18;
+        }
+        score = 0;
+        updateHud();
+        overlay.hidden = true;
+        running = true;
+      }
+
+      function updateHud() {
+        scoreEl.textContent = score;
+        if (score > best) {
+          best = score;
+          GameShell.saveBest("doodle-jump", best);
+        }
+        bestEl.textContent = best;
+      }
+
+      function update(dt) {
+        if (keys.ArrowLeft || keys.a || keys.A) player.vx = -290;
+        else if (keys.ArrowRight || keys.d || keys.D) player.vx = 290;
+        else player.vx *= Math.pow(0.01, dt);
+
+        player.x += player.vx * dt;
+        if (player.x + player.w < 0) player.x = canvas.width;
+        if (player.x > canvas.width) player.x = -player.w;
+
+        player.vy += 1160 * dt;
+        const prevBottom = player.y + player.h;
+        player.y += player.vy * dt;
+        const currBottom = player.y + player.h;
+
+        for (const p of platforms) {
+          if (p.type === "moving") {
+            p.x += p.vx * dt;
+            if (p.x < 8) { p.x = 8; p.vx = Math.abs(p.vx); }
+            if (p.x + p.w > canvas.width - 8) { p.x = canvas.width - 8 - p.w; p.vx = -Math.abs(p.vx); }
+          }
+        }
+
+        if (player.vy > 0) {
+          for (const p of platforms) {
+            if (p.broken) continue;
+            const overlapX = player.x + player.w - 4 > p.x && player.x + 4 < p.x + p.w;
+            if (overlapX && prevBottom <= p.y + 4 && currBottom >= p.y) {
+              if (p.type === "break") {
+                p.broken = true;
+                GameShell.tone(220, 0.06, "sawtooth", 0.03);
+              } else {
+                player.vy = p.spring ? -800 : -530;
+                GameShell.tone(p.spring ? 740 : 480, 0.06, "sine", 0.03);
+                break;
+              }
+            }
+          }
+        }
+
+        // Scroll camera upward
+        if (player.y < 210) {
+          const shift = 210 - player.y;
+          player.y = 210;
+          score += Math.floor(shift);
+          updateHud();
+          for (const p of platforms) p.y += shift;
+          platforms = platforms.filter((p) => p.y < canvas.height + 20);
+          let highest = Math.min(...platforms.map((p) => p.y));
+          while (highest > -40) {
+            highest -= 52 + Math.random() * 20;
+            platforms.push(makePlatform(highest));
+          }
+        }
+
+        if (player.y > canvas.height + 30) {
+          running = false;
+          GameShell.tone(150, 0.25, "sawtooth", 0.045);
+          ovTitle.textContent = "Fell Down";
+          ovCopy.textContent = `Peak height: ${score}`;
+          startBtn.textContent = "Jump Again";
+          overlay.hidden = false;
+        }
+      }
+
+      function draw() {
+        ctx.fillStyle = "#fcfbf8";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Notebook grid lines
+        ctx.strokeStyle = "#efece4";
+        ctx.lineWidth = 1;
+        for (let i = 20; i < canvas.width; i += 24) {
+          ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+        }
+        for (let j = 20; j < canvas.height; j += 24) {
+          ctx.beginPath(); ctx.moveTo(0, j); ctx.lineTo(canvas.width, j); ctx.stroke();
+        }
+
+        for (const p of platforms) {
+          if (p.broken) continue;
+          ctx.fillStyle = p.type === "solid" ? "#2d5a4c" : p.type === "moving" ? "#3a5a6b" : "#b86b4b";
+          ctx.beginPath();
+          ctx.roundRect(p.x, p.y, p.w, p.h, 5);
+          ctx.fill();
+          if (p.spring) {
+            ctx.fillStyle = "#c59646";
+            ctx.fillRect(p.x + p.w / 2 - 9, p.y - 6, 18, 6);
+          }
+        }
+
+        // Jumper
+        if (player) {
+          ctx.fillStyle = "#c59646";
+          ctx.beginPath();
+          ctx.roundRect(player.x, player.y, player.w, player.h, 7);
+          ctx.fill();
+          ctx.strokeStyle = "#232421";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.fillStyle = "#232421";
+          ctx.beginPath();
+          ctx.arc(player.x + 9, player.y + 10, 2.2, 0, Math.PI * 2);
+          ctx.arc(player.x + 19, player.y + 10, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (running) update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener("keydown", (e) => {
+        keys[e.key] = true;
+        if (!running && e.key === " ") startGame();
+      });
+      window.addEventListener("keyup", (e) => { keys[e.key] = false; });
+      canvas.addEventListener("pointermove", (e) => {
+        if (!running) return;
+        const rect = canvas.getBoundingClientRect();
+        const tx = ((e.clientX - rect.left) / rect.width) * canvas.width;
+        player.x = Math.max(0, Math.min(canvas.width - player.w, tx - player.w / 2));
+      });
+      startBtn.addEventListener("click", startGame);
+      restartBtn.addEventListener("click", startGame);
+
+      startGame();
+      running = false;
+      overlay.hidden = false;
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

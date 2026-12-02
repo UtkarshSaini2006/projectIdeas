@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crossy Road</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Crossy Road</span>
+      <div class="hud-stats">
+        <span>Steps <strong id="score">0</strong></span>
+        <span>Best <strong id="best">0</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">Restart</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="480" height="480"></canvas>
+      <div id="overlay" class="overlay">
+        <h2 id="ovTitle">Crossy Road</h2>
+        <p id="ovCopy">Hop endlessly forward across busy roads, train tracks, and floating river logs without getting hit or swept away.</p>
+        <button id="startBtn" class="btn btn-primary" type="button">Start Hopping</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">Arrow Keys or WASD to hop · Keep moving forward</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score");
+      const bestEl = document.getElementById("best");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      const COLS = 12;
+      const TILE = 40;
+      let lanes = [];
+      let player = { col: 6, row: 0, x: 6 * TILE };
+      let maxRow = 0;
+      let camRow = -3;
+      let best = GameShell.loadBest("crossy-road", 0);
+      let running = false;
+
+      function makeLane(rowIdx) {
+        if (rowIdx <= 1) {
+          return { idx: rowIdx, type: "grass", trees: new Set([0, 11]), items: [] };
+        }
+        const r = Math.random();
+        if (r < 0.34) {
+          const trees = new Set();
+          for (let c = 0; c < COLS; c++) {
+            if (Math.random() < 0.16 && c !== 6) trees.add(c);
+          }
+          return { idx: rowIdx, type: "grass", trees, items: [] };
+        } else if (r < 0.72) {
+          const dir = Math.random() < 0.5 ? 1 : -1;
+          const speed = (65 + Math.random() * 75) * dir;
+          const items = [];
+          const w = 48 + Math.floor(Math.random() * 24);
+          for (let x = 20; x < canvas.width; x += 170) items.push({ x, w });
+          return { idx: rowIdx, type: "road", speed, items, color: Math.random() < 0.5 ? "#b86b4b" : "#c59646" };
+        } else if (r < 0.90) {
+          const dir = Math.random() < 0.5 ? 1 : -1;
+          const speed = (55 + Math.random() * 55) * dir;
+          const items = [];
+          for (let x = 10; x < canvas.width; x += 180) items.push({ x, w: 96 });
+          return { idx: rowIdx, type: "river", speed, items };
+        } else {
+          return { idx: rowIdx, type: "rail", timer: Math.random() * 4, trainX: -220, active: false };
+        }
+      }
+
+      function getLane(rowIdx) {
+        let l = lanes.find((x) => x.idx === rowIdx);
+        if (!l) {
+          l = makeLane(rowIdx);
+          lanes.push(l);
+        }
+        return l;
+      }
+
+      function startGame() {
+        lanes = [];
+        for (let r = -3; r <= 16; r++) getLane(r);
+        player = { col: 6, row: 0, x: 6 * TILE };
+        maxRow = 0;
+        camRow = -2.5;
+        updateHud();
+        overlay.hidden = true;
+        running = true;
+      }
+
+      function updateHud() {
+        scoreEl.textContent = maxRow;
+        if (maxRow > best) {
+          best = maxRow;
+          GameShell.saveBest("crossy-road", best);
+        }
+        bestEl.textContent = best;
+      }
+
+      function die(reason) {
+        running = false;
+        GameShell.tone(150, 0.22, "sawtooth", 0.045);
+        ovTitle.textContent = "Game Over";
+        ovCopy.textContent = `${reason} · Distance: ${maxRow}`;
+        startBtn.textContent = "Hop Again";
+        overlay.hidden = false;
+      }
+
+      function hop(dc, dr) {
+        if (!running) return;
+        const targetRow = player.row + dr;
+        const targetCol = Math.round(player.x / TILE) + dc;
+        if (targetCol < 0 || targetCol >= COLS || targetRow < camRow - 1) return;
+        const lane = getLane(targetRow);
+        if (lane.type === "grass" && lane.trees.has(targetCol)) return;
+
+        player.row = targetRow;
+        player.col = targetCol;
+        player.x = targetCol * TILE;
+        if (player.row > maxRow) {
+          maxRow = player.row;
+          for (let r = maxRow; r <= maxRow + 15; r++) getLane(r);
+          updateHud();
+        }
+        GameShell.tone(440, 0.035, "triangle", 0.025);
+      }
+
+      function update(dt) {
+        const targetCam = Math.max(camRow, player.row - 3.5);
+        camRow += (targetCam - camRow) * Math.min(1, dt * 6);
+        camRow += dt * 0.35; // gentle pressure
+
+        if (player.row < camRow - 1.2) return die("Left behind");
+
+        lanes = lanes.filter((l) => l.idx >= camRow - 4);
+        const curLane = getLane(player.row);
+        let onLog = false;
+
+        for (const l of lanes) {
+          if (l.type === "road" || l.type === "river") {
+            for (const it of l.items) {
+              it.x += l.speed * dt;
+              if (l.speed > 0 && it.x > canvas.width + 20) it.x = -it.w - 20;
+              if (l.speed < 0 && it.x + it.w < -20) it.x = canvas.width + 20;
+              if (l.idx === player.row) {
+                if (player.x + TILE - 8 > it.x && player.x + 8 < it.x + it.w) {
+                  if (l.type === "road") return die("Hit by traffic");
+                  onLog = true;
+                  player.x += l.speed * dt;
+                }
+              }
+            }
+          } else if (l.type === "rail") {
+            l.timer -= dt;
+            if (l.timer <= 0 && !l.active) {
+              l.active = true;
+              l.trainX = -220;
+            }
+            if (l.active) {
+              l.trainX += 460 * dt;
+              if (l.idx === player.row && player.x + TILE - 6 > l.trainX && player.x + 6 < l.trainX + 200) {
+                return die("Hit by a train");
+              }
+              if (l.trainX > canvas.width + 40) {
+                l.active = false;
+                l.timer = 2.4 + Math.random() * 2;
+              }
+            }
+          }
+        }
+
+        if (curLane.type === "river" && !onLog) return die("Fell in the river");
+        if (player.x < -12 || player.x + TILE > canvas.width + 12) return die("Swept off the screen");
+      }
+
+      function rowToY(rowIdx) {
+        return canvas.height - (rowIdx - camRow + 1.5) * TILE;
+      }
+
+      function draw() {
+        ctx.fillStyle = "#e6ebe4";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        for (const l of lanes) {
+          const y = rowToY(l.idx);
+          if (y > canvas.height + TILE || y < -TILE) continue;
+
+          if (l.type === "grass") {
+            ctx.fillStyle = l.idx % 2 === 0 ? "#dde5da" : "#d3ded0";
+            ctx.fillRect(0, y, canvas.width, TILE);
+            for (const tc of l.trees) {
+              ctx.fillStyle = "#2d5a4c";
+              ctx.beginPath();
+              ctx.roundRect(tc * TILE + 8, y + 6, 24, 28, 6);
+              ctx.fill();
+            }
+          } else if (l.type === "road") {
+            ctx.fillStyle = "#3a3c37";
+            ctx.fillRect(0, y, canvas.width, TILE);
+            for (const it of l.items) {
+              ctx.fillStyle = l.color;
+              ctx.beginPath();
+              ctx.roundRect(it.x, y + 7, it.w, TILE - 14, 5);
+              ctx.fill();
+            }
+          } else if (l.type === "river") {
+            ctx.fillStyle = "#486b7a";
+            ctx.fillRect(0, y, canvas.width, TILE);
+            for (const it of l.items) {
+              ctx.fillStyle = "#8b6948";
+              ctx.beginPath();
+              ctx.roundRect(it.x, y + 6, it.w, TILE - 12, 6);
+              ctx.fill();
+            }
+          } else if (l.type === "rail") {
+            ctx.fillStyle = "#c9c2b3";
+            ctx.fillRect(0, y, canvas.width, TILE);
+            ctx.fillStyle = "#4e4d47";
+            ctx.fillRect(0, y + 10, canvas.width, 4);
+            ctx.fillRect(0, y + 26, canvas.width, 4);
+            if (l.timer < 0.8 && !l.active) {
+              ctx.fillStyle = "#b86b4b";
+              ctx.beginPath();
+              ctx.arc(20, y + 20, 7, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            if (l.active) {
+              ctx.fillStyle = "#232421";
+              ctx.beginPath();
+              ctx.roundRect(l.trainX, y + 4, 200, TILE - 8, 5);
+              ctx.fill();
+            }
+          }
+        }
+
+        // Hopper character
+        const py = rowToY(player.row);
+        ctx.fillStyle = "#fcfbf8";
+        ctx.strokeStyle = "#232421";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(player.x + 7, py + 7, 26, 26, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#b86b4b";
+        ctx.fillRect(player.x + 22, py + 12, 7, 5);
+      }
+
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (running) update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") hop(0, 1);
+        else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") hop(0, -1);
+        else if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") hop(-1, 0);
+        else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") hop(1, 0);
+        else if (!running && e.key === " ") startGame();
+      });
+      startBtn.addEventListener("click", startGame);
+      restartBtn.addEventListener("click", startGame);
+
+      startGame();
+      running = false;
+      overlay.hidden = false;
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

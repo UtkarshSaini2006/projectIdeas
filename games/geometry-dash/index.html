@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Geometry Dash</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Geometry Dash</span>
+      <div class="hud-stats">
+        <span>Progress <strong id="prog">0%</strong></span>
+        <span>Best <strong id="best">0%</strong></span>
+        <span>Attempt <strong id="attempt">1</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">Restart</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="640" height="320"></canvas>
+      <div id="overlay" class="overlay">
+        <h2 id="ovTitle">Geometry Dash</h2>
+        <p id="ovCopy">One-button rhythm runner. Time every jump over spikes, stepped blocks, and yellow launch pads to reach 100%.</p>
+        <button id="startBtn" class="btn btn-primary" type="button">Start Run</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">Hold Space, Up Arrow, or Mouse / Touch to jump continuously</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const progEl = document.getElementById("prog");
+      const bestEl = document.getElementById("best");
+      const attemptEl = document.getElementById("attempt");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      const GROUND_Y = 264;
+      const SPEED = 300;
+      const LEVEL_LEN = 5600;
+      const SIZE = 32;
+
+      // Handcrafted rhythm course
+      const COURSE = [
+        { type: "spike", x: 520 },
+        { type: "spike", x: 760 }, { type: "spike", x: 792 },
+        { type: "block", x: 1030, y: GROUND_Y - 36, w: 72, h: 36 },
+        { type: "spike", x: 1280 },
+        { type: "block", x: 1460, y: GROUND_Y - 36, w: 64, h: 36 },
+        { type: "block", x: 1580, y: GROUND_Y - 72, w: 64, h: 72 },
+        { type: "spike", x: 1790 }, { type: "spike", x: 1822 },
+        { type: "pad", x: 2040 },
+        { type: "spike", x: 2140 }, { type: "spike", x: 2172 }, { type: "spike", x: 2204 },
+        { type: "block", x: 2450, y: GROUND_Y - 40, w: 120, h: 40 },
+        { type: "spike", x: 2494, y: GROUND_Y - 40 },
+        { type: "spike", x: 2770 },
+        { type: "block", x: 2940, y: GROUND_Y - 38, w: 64, h: 38 },
+        { type: "block", x: 3080, y: GROUND_Y - 76, w: 64, h: 76 },
+        { type: "block", x: 3220, y: GROUND_Y - 114, w: 80, h: 114 },
+        { type: "spike", x: 3480 }, { type: "spike", x: 3512 },
+        { type: "pad", x: 3740 },
+        { type: "block", x: 3880, y: GROUND_Y - 82, w: 110, h: 32 },
+        { type: "spike", x: 4160 }, { type: "spike", x: 4192 },
+        { type: "block", x: 4380, y: GROUND_Y - 40, w: 64, h: 40 },
+        { type: "spike", x: 4580 },
+        { type: "block", x: 4740, y: GROUND_Y - 40, w: 64, h: 40 },
+        { type: "block", x: 4890, y: GROUND_Y - 78, w: 64, h: 78 },
+        { type: "spike", x: 5150 }, { type: "spike", x: 5182 },
+      ];
+
+      let camX = 0;
+      let cube = { x: 130, y: GROUND_Y - SIZE, vy: 0, rot: 0, grounded: true };
+      let holding = false;
+      let attempt = 1;
+      let best = GameShell.loadBest("geometry-dash", 0);
+      let running = false;
+
+      function startRun(incAttempt = false) {
+        if (incAttempt) attempt++;
+        camX = 0;
+        cube = { x: 130, y: GROUND_Y - SIZE, vy: 0, rot: 0, grounded: true };
+        overlay.hidden = true;
+        running = true;
+        updateHud();
+      }
+
+      function updateHud() {
+        const pct = Math.min(100, Math.floor((camX / LEVEL_LEN) * 100));
+        progEl.textContent = pct + "%";
+        if (pct > best) {
+          best = pct;
+          GameShell.saveBest("geometry-dash", best);
+        }
+        bestEl.textContent = best + "%";
+        attemptEl.textContent = attempt;
+      }
+
+      function crash() {
+        running = false;
+        GameShell.tone(140, 0.22, "sawtooth", 0.045);
+        const pct = Math.min(100, Math.floor((camX / LEVEL_LEN) * 100));
+        ovTitle.textContent = `Crashed at ${pct}%`;
+        ovCopy.textContent = "Timing is everything — try again!";
+        startBtn.textContent = "Retry";
+        overlay.hidden = false;
+      }
+
+      function update(dt) {
+        camX += SPEED * dt;
+        const worldX = camX + cube.x;
+
+        if (holding && cube.grounded) {
+          cube.vy = -530;
+          cube.grounded = false;
+          GameShell.tone(480, 0.04, "triangle", 0.025);
+        }
+
+        cube.vy += 1850 * dt;
+        const prevBottom = cube.y + SIZE;
+        cube.y += cube.vy * dt;
+        cube.grounded = false;
+
+        if (cube.y + SIZE >= GROUND_Y) {
+          cube.y = GROUND_Y - SIZE;
+          cube.vy = 0;
+          cube.grounded = true;
+        }
+
+        for (const obj of COURSE) {
+          if (obj.x + 120 < worldX || obj.x - 40 > worldX + SIZE) continue;
+          if (obj.type === "block") {
+            const hitX = worldX + SIZE - 4 > obj.x && worldX + 4 < obj.x + obj.w;
+            if (hitX && prevBottom <= obj.y + 8 && cube.y + SIZE >= obj.y && cube.vy >= 0) {
+              cube.y = obj.y - SIZE;
+              cube.vy = 0;
+              cube.grounded = true;
+            } else if (worldX + SIZE - 4 > obj.x && worldX + 4 < obj.x + obj.w && cube.y + SIZE - 4 > obj.y && cube.y + 4 < obj.y + obj.h) {
+              return crash();
+            }
+          } else if (obj.type === "pad") {
+            if (worldX + SIZE > obj.x && worldX < obj.x + 34 && cube.y + SIZE >= GROUND_Y - 12) {
+              cube.vy = -720;
+              cube.grounded = false;
+              GameShell.tone(720, 0.08, "sine", 0.04);
+            }
+          } else if (obj.type === "spike") {
+            const base = obj.y || GROUND_Y;
+            const sx = obj.x + 6, sw = 20, sy = base - 24, sh = 24;
+            if (worldX + SIZE - 5 > sx && worldX + 5 < sx + sw && cube.y + SIZE - 4 > sy && cube.y + 4 < sy + sh) {
+              return crash();
+            }
+          }
+        }
+
+        if (cube.grounded) {
+          cube.rot = Math.round(cube.rot / (Math.PI / 2)) * (Math.PI / 2);
+        } else {
+          cube.rot += 6.2 * dt;
+        }
+
+        updateHud();
+        if (camX >= LEVEL_LEN) {
+          running = false;
+          GameShell.tone(780, 0.25, "triangle", 0.05);
+          ovTitle.textContent = "Course Complete!";
+          ovCopy.textContent = `Cleared in ${attempt} attempt${attempt === 1 ? "" : "s"}.`;
+          startBtn.textContent = "Play Again";
+          overlay.hidden = false;
+        }
+      }
+
+      function draw() {
+        ctx.fillStyle = "#f6f4ef";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Progress bar at top
+        ctx.fillStyle = "#e2ddd2";
+        ctx.fillRect(40, 14, canvas.width - 80, 6);
+        ctx.fillStyle = "#2d5a4c";
+        ctx.fillRect(40, 14, (canvas.width - 80) * Math.min(1, camX / LEVEL_LEN), 6);
+
+        // Ground
+        ctx.fillStyle = "#232421";
+        ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
+
+        for (const obj of COURSE) {
+          const sx = obj.x - camX;
+          if (sx > canvas.width + 60 || sx < -160) continue;
+          if (obj.type === "block") {
+            ctx.fillStyle = "#3a5a6b";
+            ctx.fillRect(sx, obj.y, obj.w, obj.h);
+            ctx.strokeStyle = "#232421";
+            ctx.strokeRect(sx, obj.y, obj.w, obj.h);
+          } else if (obj.type === "pad") {
+            ctx.fillStyle = "#c59646";
+            ctx.beginPath();
+            ctx.roundRect(sx, GROUND_Y - 9, 34, 9, 4);
+            ctx.fill();
+          } else if (obj.type === "spike") {
+            const base = obj.y || GROUND_Y;
+            ctx.fillStyle = "#b86b4b";
+            ctx.beginPath();
+            ctx.moveTo(sx, base);
+            ctx.lineTo(sx + 16, base - 30);
+            ctx.lineTo(sx + 32, base);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+
+        // Goal line
+        const gx = LEVEL_LEN - camX + cube.x;
+        if (gx < canvas.width + 40) {
+          ctx.fillStyle = "#2d5a4c";
+          ctx.fillRect(gx, 40, 8, GROUND_Y - 40);
+        }
+
+        // Cube
+        ctx.save();
+        ctx.translate(cube.x + SIZE / 2, cube.y + SIZE / 2);
+        ctx.rotate(cube.rot);
+        ctx.fillStyle = "#2d5a4c";
+        ctx.fillRect(-SIZE / 2, -SIZE / 2, SIZE, SIZE);
+        ctx.strokeStyle = "#232421";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-SIZE / 2, -SIZE / 2, SIZE, SIZE);
+        ctx.fillStyle = "#fcfbf8";
+        ctx.fillRect(-8, -7, 5, 5);
+        ctx.fillRect(3, -7, 5, 5);
+        ctx.fillRect(-6, 3, 12, 4);
+        ctx.restore();
+      }
+
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (running) update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+          holding = true;
+          if (!running && !overlay.hidden) startRun(ovTitle.textContent.startsWith("Crashed"));
+        }
+      });
+      window.addEventListener("keyup", (e) => {
+        if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") holding = false;
+      });
+      canvas.addEventListener("pointerdown", () => { holding = true; });
+      window.addEventListener("pointerup", () => { holding = false; });
+      startBtn.addEventListener("click", () => startRun(ovTitle.textContent.startsWith("Crashed")));
+      restartBtn.addEventListener("click", () => { attempt = 1; startRun(false); });
+
+      updateHud();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

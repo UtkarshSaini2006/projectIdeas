@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tank Combat</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Tank Combat</span>
+      <div class="hud-stats">
+        <span>Stage <strong id="stage">1</strong></span>
+        <span>Score <strong id="score">0</strong></span>
+        <span>Lives <strong id="lives">3</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">Restart</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="580" height="400"></canvas>
+      <div id="overlay" class="overlay">
+        <h2 id="ovTitle">Tank Combat</h2>
+        <p id="ovCopy">Navigate cover walls and fire ricochet shells that bounce once off walls to destroy enemy tanks.</p>
+        <button id="startBtn" class="btn btn-primary" type="button">Deploy Tank</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">WASD or Arrow Keys to drive · Mouse to aim turret · Click or Space to fire</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const stageEl = document.getElementById("stage");
+      const scoreEl = document.getElementById("score");
+      const livesEl = document.getElementById("lives");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      const WALLS = [
+        { x: 150, y: 80, w: 24, h: 110 },
+        { x: 150, y: 240, w: 24, h: 80 },
+        { x: 280, y: 150, w: 24, h: 100 },
+        { x: 406, y: 80, w: 24, h: 90 },
+        { x: 406, y: 210, w: 24, h: 110 },
+      ];
+
+      let player, enemies, shells, mouse = { x: 300, y: 200 }, stage = 1, score = 0, lives = 3, running = false;
+      const keys = {};
+
+      function spawnStage() {
+        player = { x: 70, y: 200, r: 14, ang: 0, cd: 0 };
+        shells = [];
+        enemies = [];
+        const count = Math.min(5, 1 + stage);
+        const spawns = [[510, 80], [510, 320], [340, 60], [340, 340], [510, 200]];
+        for (let i = 0; i < count; i++) {
+          enemies.push({ x: spawns[i][0], y: spawns[i][1], r: 14, vx: 0, vy: 70, cd: 1.0 + i * 0.4 });
+        }
+        updateHud();
+      }
+
+      function startGame() {
+        stage = 1;
+        score = 0;
+        lives = 3;
+        spawnStage();
+        overlay.hidden = true;
+        running = true;
+      }
+
+      function updateHud() {
+        stageEl.textContent = stage;
+        scoreEl.textContent = score;
+        livesEl.textContent = lives;
+      }
+
+      function circleRect(cx, cy, cr, r) {
+        const nx = Math.max(r.x, Math.min(cx, r.x + r.w));
+        const ny = Math.max(r.y, Math.min(cy, r.y + r.h));
+        return Math.hypot(cx - nx, cy - ny) < cr;
+      }
+
+      function moveWithWalls(obj, dx, dy) {
+        obj.x = Math.max(20, Math.min(canvas.width - 20, obj.x + dx));
+        if (WALLS.some((w) => circleRect(obj.x, obj.y, obj.r, w))) obj.x -= dx;
+        obj.y = Math.max(20, Math.min(canvas.height - 20, obj.y + dy));
+        if (WALLS.some((w) => circleRect(obj.x, obj.y, obj.r, w))) obj.y -= dy;
+      }
+
+      function firePlayer() {
+        if (!running || player.cd > 0) return;
+        shells.push({
+          x: player.x + Math.cos(player.ang) * 20,
+          y: player.y + Math.sin(player.ang) * 20,
+          vx: Math.cos(player.ang) * 320,
+          vy: Math.sin(player.ang) * 320,
+          bounces: 1,
+          owner: "p",
+        });
+        player.cd = 0.42;
+        GameShell.tone(360, 0.05, "square", 0.03);
+      }
+
+      function update(dt) {
+        const mx = (keys.ArrowRight || keys.d || keys.D ? 1 : 0) - (keys.ArrowLeft || keys.a || keys.A ? 1 : 0);
+        const my = (keys.ArrowDown || keys.s || keys.S ? 1 : 0) - (keys.ArrowUp || keys.w || keys.W ? 1 : 0);
+        const mag = Math.hypot(mx, my) || 1;
+        moveWithWalls(player, (mx / mag) * 145 * dt, (my / mag) * 145 * dt);
+        player.ang = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+        if (player.cd > 0) player.cd -= dt;
+
+        // Enemies
+        for (const e of enemies) {
+          const prevY = e.y;
+          moveWithWalls(e, e.vx * dt, e.vy * dt);
+          if (Math.abs(e.y - prevY) < 0.1 || e.y <= 24 || e.y >= canvas.height - 24) e.vy *= -1;
+          e.cd -= dt;
+          if (e.cd <= 0) {
+            const ang = Math.atan2(player.y - e.y, player.x - e.x);
+            shells.push({
+              x: e.x + Math.cos(ang) * 20, y: e.y + Math.sin(ang) * 20,
+              vx: Math.cos(ang) * 250, vy: Math.sin(ang) * 250,
+              bounces: 1, owner: "e",
+            });
+            e.cd = Math.max(0.8, 1.9 - stage * 0.12);
+          }
+        }
+
+        // Shells
+        for (let i = shells.length - 1; i >= 0; i--) {
+          const s = shells[i];
+          const nx = s.x + s.vx * dt;
+          const ny = s.y + s.vy * dt;
+          let hitWall = false;
+          if (nx < 6 || nx > canvas.width - 6) {
+            if (s.bounces > 0) { s.vx *= -1; s.bounces--; hitWall = true; } else { shells.splice(i, 1); continue; }
+          }
+          if (ny < 6 || ny > canvas.height - 6) {
+            if (s.bounces > 0) { s.vy *= -1; s.bounces--; hitWall = true; } else { shells.splice(i, 1); continue; }
+          }
+          for (const w of WALLS) {
+            if (circleRect(nx, s.y, 4, w)) {
+              if (s.bounces > 0) { s.vx *= -1; s.bounces--; hitWall = true; break; }
+              else { shells.splice(i, 1); hitWall = true; break; }
+            }
+            if (circleRect(s.x, ny, 4, w)) {
+              if (s.bounces > 0) { s.vy *= -1; s.bounces--; hitWall = true; break; }
+              else { shells.splice(i, 1); hitWall = true; break; }
+            }
+          }
+          if (!shells[i]) continue;
+          if (!hitWall) { s.x = nx; s.y = ny; }
+
+          // Hit enemy
+          for (let j = enemies.length - 1; j >= 0; j--) {
+            if (Math.hypot(s.x - enemies[j].x, s.y - enemies[j].y) < enemies[j].r + 4 && s.owner === "p") {
+              enemies.splice(j, 1);
+              shells.splice(i, 1);
+              score += 100;
+              GameShell.tone(200, 0.12, "sawtooth", 0.04);
+              updateHud();
+              break;
+            }
+          }
+          if (!shells[i]) continue;
+
+          // Hit player
+          if (s.owner === "e" && Math.hypot(s.x - player.x, s.y - player.y) < player.r + 4) {
+            shells.splice(i, 1);
+            lives--;
+            GameShell.tone(140, 0.25, "sawtooth", 0.05);
+            updateHud();
+            if (lives <= 0) {
+              running = false;
+              ovTitle.textContent = "Tank Destroyed";
+              ovCopy.textContent = `Final score: ${score} (Stage ${stage})`;
+              startBtn.textContent = "Play Again";
+              overlay.hidden = false;
+              return;
+            }
+            spawnStage();
+            return;
+          }
+        }
+
+        if (enemies.length === 0) {
+          stage++;
+          GameShell.tone(720, 0.2, "triangle", 0.05);
+          spawnStage();
+        }
+      }
+
+      function drawTank(x, y, ang, color) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.roundRect(-14, -12, 28, 24, 5); ctx.fill();
+        ctx.strokeStyle = "#232421"; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.rotate(ang);
+        ctx.fillStyle = "#232421";
+        ctx.fillRect(0, -2.5, 20, 5);
+        ctx.restore();
+      }
+
+      function draw() {
+        ctx.fillStyle = "#f6f4ef";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = "#3a5a6b";
+        for (const w of WALLS) {
+          ctx.beginPath(); ctx.roundRect(w.x, w.y, w.w, w.h, 3); ctx.fill();
+        }
+
+        if (player) drawTank(player.x, player.y, player.ang, "#2d5a4c");
+        for (const e of enemies) {
+          const ang = Math.atan2(player.y - e.y, player.x - e.x);
+          drawTank(e.x, e.y, ang, "#b86b4b");
+        }
+        for (const s of shells) {
+          ctx.fillStyle = s.owner === "p" ? "#232421" : "#b86b4b";
+          ctx.beginPath(); ctx.arc(s.x, s.y, 4, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (running) update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener("keydown", (e) => {
+        keys[e.key] = true;
+        if (e.key === " ") firePlayer();
+      });
+      window.addEventListener("keyup", (e) => { keys[e.key] = false; });
+      canvas.addEventListener("pointermove", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        mouse.x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+        mouse.y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+      });
+      canvas.addEventListener("pointerdown", firePlayer);
+      startBtn.addEventListener("click", startGame);
+      restartBtn.addEventListener("click", startGame);
+
+      spawnStage();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

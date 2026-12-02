@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Missile Command</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Missile Command</span>
+      <div class="hud-stats">
+        <span>Score <strong id="score">0</strong></span>
+        <span>Best <strong id="best">0</strong></span>
+        <span>Cities <strong id="cities">6</strong></span>
+        <span>Wave <strong id="wave">1</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">Restart</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="580" height="420"></canvas>
+      <div id="overlay" class="overlay dark">
+        <h2 id="ovTitle">Missile Command</h2>
+        <p id="ovCopy">Click anywhere in the sky to fire interceptor missiles and detonate incoming barrages before they strike your cities.</p>
+        <button id="startBtn" class="btn btn-primary" type="button">Defend Skies</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">Click or Tap sky to intercept incoming warheads</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score");
+      const bestEl = document.getElementById("best");
+      const citiesEl = document.getElementById("cities");
+      const waveEl = document.getElementById("wave");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      let score = 0;
+      let best = GameShell.loadBest("missile-command", 0);
+      let wave = 1;
+      let running = false;
+
+      let cityList = [];
+      let incoming = [];
+      let interceptors = [];
+      let blasts = [];
+      let remainingToSpawn = 0;
+      let spawnTimer = 0;
+
+      function initCities() {
+        const xs = [72, 132, 192, 388, 448, 508];
+        cityList = xs.map((x) => ({ x, y: 392, alive: true }));
+      }
+
+      function startWave() {
+        remainingToSpawn = 8 + wave * 4;
+        spawnTimer = 0.4;
+      }
+
+      function startGame() {
+        score = 0;
+        wave = 1;
+        incoming = [];
+        interceptors = [];
+        blasts = [];
+        initCities();
+        startWave();
+        updateHud();
+        overlay.hidden = true;
+        running = true;
+      }
+
+      function updateHud() {
+        scoreEl.textContent = score;
+        if (score > best) {
+          best = score;
+          GameShell.saveBest("missile-command", best);
+        }
+        bestEl.textContent = best;
+        citiesEl.textContent = cityList.filter((c) => c.alive).length;
+        waveEl.textContent = wave;
+      }
+
+      function fireAt(tx, ty) {
+        if (!running || ty > 375) return;
+        const sx = canvas.width / 2;
+        const sy = 384;
+        const dist = Math.hypot(tx - sx, ty - sy);
+        const speed = 440;
+        interceptors.push({
+          sx, sy, x: sx, y: sy, tx, ty,
+          vx: ((tx - sx) / dist) * speed,
+          vy: ((ty - sy) / dist) * speed,
+        });
+        GameShell.tone(540, 0.04, "triangle", 0.025);
+      }
+
+      function spawnEnemy() {
+        const aliveCities = cityList.filter((c) => c.alive);
+        const target = aliveCities.length && Math.random() < 0.78
+          ? aliveCities[Math.floor(Math.random() * aliveCities.length)]
+          : { x: 50 + Math.random() * (canvas.width - 100), y: 396 };
+        const sx = 30 + Math.random() * (canvas.width - 60);
+        const sy = -10;
+        const dist = Math.hypot(target.x - sx, target.y - sy);
+        const speed = 48 + wave * 8 + Math.random() * 18;
+        incoming.push({
+          sx, sy, x: sx, y: sy, tx: target.x, ty: target.y,
+          vx: ((target.x - sx) / dist) * speed,
+          vy: ((target.y - sy) / dist) * speed,
+        });
+      }
+
+      function update(dt) {
+        if (remainingToSpawn > 0) {
+          spawnTimer -= dt;
+          if (spawnTimer <= 0) {
+            spawnEnemy();
+            remainingToSpawn--;
+            spawnTimer = Math.max(0.35, 1.15 - wave * 0.08);
+          }
+        }
+
+        for (let i = interceptors.length - 1; i >= 0; i--) {
+          const m = interceptors[i];
+          m.x += m.vx * dt;
+          m.y += m.vy * dt;
+          if (Math.hypot(m.tx - m.x, m.ty - m.y) < 10 || m.y <= m.ty) {
+            blasts.push({ x: m.tx, y: m.ty, r: 4, maxR: 38, growing: true });
+            interceptors.splice(i, 1);
+            GameShell.tone(240, 0.08, "sine", 0.03);
+          }
+        }
+
+        for (let i = blasts.length - 1; i >= 0; i--) {
+          const b = blasts[i];
+          if (b.growing) {
+            b.r += 95 * dt;
+            if (b.r >= b.maxR) b.growing = false;
+          } else {
+            b.r -= 55 * dt;
+            if (b.r <= 0) blasts.splice(i, 1);
+          }
+        }
+
+        for (let i = incoming.length - 1; i >= 0; i--) {
+          const e = incoming[i];
+          e.x += e.vx * dt;
+          e.y += e.vy * dt;
+
+          let destroyed = false;
+          for (const b of blasts) {
+            if (Math.hypot(e.x - b.x, e.y - b.y) <= b.r) {
+              destroyed = true;
+              break;
+            }
+          }
+          if (destroyed) {
+            score += 25;
+            blasts.push({ x: e.x, y: e.y, r: 4, maxR: 22, growing: true });
+            incoming.splice(i, 1);
+            updateHud();
+            continue;
+          }
+
+          if (e.y >= 390) {
+            for (const c of cityList) {
+              if (c.alive && Math.abs(e.x - c.x) < 24) {
+                c.alive = false;
+                GameShell.tone(130, 0.24, "sawtooth", 0.05);
+              }
+            }
+            blasts.push({ x: e.x, y: 390, r: 6, maxR: 26, growing: true });
+            incoming.splice(i, 1);
+            updateHud();
+          }
+        }
+
+        if (cityList.every((c) => !c.alive)) {
+          running = false;
+          ovTitle.textContent = "All Cities Lost";
+          ovCopy.textContent = `Final score: ${score} (Wave ${wave})`;
+          startBtn.textContent = "Play Again";
+          overlay.hidden = false;
+          return;
+        }
+
+        if (remainingToSpawn === 0 && incoming.length === 0 && blasts.length === 0) {
+          score += cityList.filter((c) => c.alive).length * 50;
+          wave++;
+          GameShell.tone(680, 0.16, "triangle", 0.045);
+          startWave();
+          updateHud();
+        }
+      }
+
+      function draw() {
+        ctx.fillStyle = "#1b1d1a";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Ground & Launcher
+        ctx.fillStyle = "#3c3e38";
+        ctx.fillRect(0, 396, canvas.width, 24);
+        ctx.fillStyle = "#7da698";
+        ctx.beginPath();
+        ctx.moveTo(canvas.width / 2 - 18, 396);
+        ctx.lineTo(canvas.width / 2, 378);
+        ctx.lineTo(canvas.width / 2 + 18, 396);
+        ctx.closePath();
+        ctx.fill();
+
+        // Cities
+        for (const c of cityList) {
+          if (!c.alive) continue;
+          ctx.fillStyle = "#7da698";
+          ctx.fillRect(c.x - 14, c.y - 10, 28, 14);
+          ctx.fillRect(c.x - 6, c.y - 18, 12, 8);
+        }
+
+        // Incoming missiles
+        for (const e of incoming) {
+          ctx.strokeStyle = "rgba(201,120,90,0.45)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(e.sx, e.sy);
+          ctx.lineTo(e.x, e.y);
+          ctx.stroke();
+          ctx.fillStyle = "#c9785a";
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Interceptors
+        for (const m of interceptors) {
+          ctx.strokeStyle = "rgba(125,166,152,0.5)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(m.sx, m.sy);
+          ctx.lineTo(m.x, m.y);
+          ctx.stroke();
+          ctx.fillStyle = "#fcfbf8";
+          ctx.fillRect(m.x - 1.5, m.y - 1.5, 3, 3);
+        }
+
+        // Blasts
+        for (const b of blasts) {
+          ctx.fillStyle = "rgba(232,196,104,0.34)";
+          ctx.strokeStyle = "#e8c468";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (running) update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      canvas.addEventListener("pointerdown", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+        const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+        fireAt(x, y);
+      });
+      startBtn.addEventListener("click", startGame);
+      restartBtn.addEventListener("click", startGame);
+
+      initCities();
+      updateHud();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

@@ -1,5 +1,39 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="480" height="300">
-  <rect width="480" height="300" fill="#eef0f2"/>
-  <rect x="104" y="94" width="44" height="44" rx="7" fill="#3d556e" opacity="0.9"/><text x="126" y="123" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="700" fill="#fff">G</text><rect x="160" y="94" width="44" height="44" rx="7" fill="#b88a4d" opacity="0.9"/><text x="182" y="123" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="700" fill="#fff">A</text><rect x="216" y="94" width="44" height="44" rx="7" fill="#9c978b" opacity="0.9"/><text x="238" y="123" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="700" fill="#fff">M</text><rect x="272" y="94" width="44" height="44" rx="7" fill="#4b7068" opacity="0.9"/><text x="294" y="123" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="700" fill="#fff">E</text><rect x="328" y="94" width="44" height="44" rx="7" fill="#3d556e" opacity="0.9"/><text x="350" y="123" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="700" fill="#fff">S</text><rect x="104" y="152" width="44" height="44" rx="7" fill="#fff" fill-opacity="0.7" stroke="#cbc5b8"/><rect x="160" y="152" width="44" height="44" rx="7" fill="#fff" fill-opacity="0.7" stroke="#cbc5b8"/><rect x="216" y="152" width="44" height="44" rx="7" fill="#fff" fill-opacity="0.7" stroke="#cbc5b8"/><rect x="272" y="152" width="44" height="44" rx="7" fill="#fff" fill-opacity="0.7" stroke="#cbc5b8"/><rect x="328" y="152" width="44" height="44" rx="7" fill="#fff" fill-opacity="0.7" stroke="#cbc5b8"/>
-  <text x="24" y="276" font-family="sans-serif" font-size="11" font-weight="600" fill="#2a2b28" opacity="0.45">Word &amp; Quiz</text>
+  <rect width="480" height="300" fill="#f1eee7"/>
+  <rect x="140" y="56" width="36" height="36" rx="4" fill="#78756d"/>
+  <text x="158" y="80" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="700" fill="#fcfbf8">S</text>
+  <rect x="181" y="56" width="36" height="36" rx="4" fill="#c59646"/>
+  <text x="199" y="80" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="700" fill="#fcfbf8">T</text>
+  <rect x="222" y="56" width="36" height="36" rx="4" fill="#78756d"/>
+  <text x="240" y="80" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="700" fill="#fcfbf8">A</text>
+  <rect x="263" y="56" width="36" height="36" rx="4" fill="#2d5a4c"/>
+  <text x="281" y="80" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="700" fill="#fcfbf8">R</text>
+  <rect x="304" y="56" width="36" height="36" rx="4" fill="#78756d"/>
+  <text x="322" y="80" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="700" fill="#fcfbf8">E</text>
+  <rect x="140" y="99" width="36" height="36" rx="4" fill="#78756d"/>
+  <text x="158" y="123" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="700" fill="#fcfbf8">C</text>
+  <rect x="181" y="99" width="36" height="36" rx="4" fill="#c59646"/>
+  <text x="199" y="123" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="700" fill="#fcfbf8">R</text>
+  <rect x="222" y="99" width="36" height="36" rx="4" fill="#2d5a4c"/>
+  <text x="240" y="123" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="700" fill="#fcfbf8">O</text>
+  <rect x="263" y="99" width="36" height="36" rx="4" fill="#78756d"/>
+  <text x="281" y="123" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="700" fill="#fcfbf8">W</text>
+  <rect x="304" y="99" width="36" height="36" rx="4" fill="#78756d"/>
+  <text x="322" y="123" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="700" fill="#fcfbf8">N</text>
+  <rect x="140" y="142" width="36" height="36" rx="4" fill="#2d5a4c"/>
+  <text x="158" y="166" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="700" fill="#fcfbf8">P</text>
+  <rect x="181" y="142" width="36" height="36" rx="4" fill="#2d5a4c"/>
+  <text x="199" y="166" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="700" fill="#fcfbf8">R</text>
+  <rect x="222" y="142" width="36" height="36" rx="4" fill="#2d5a4c"/>
+  <text x="240" y="166" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="700" fill="#fcfbf8">O</text>
+  <rect x="263" y="142" width="36" height="36" rx="4" fill="#2d5a4c"/>
+  <text x="281" y="166" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="700" fill="#fcfbf8">U</text>
+  <rect x="304" y="142" width="36" height="36" rx="4" fill="#2d5a4c"/>
+  <text x="322" y="166" text-anchor="middle" font-family="Inter,sans-serif" font-size="16" font-weight="700" fill="#fcfbf8">D</text>
+  <rect x="140" y="185" width="36" height="36" rx="4" fill="#fcfbf8" stroke="#cbc5b8" stroke-width="1.5"/>
+  <rect x="181" y="185" width="36" height="36" rx="4" fill="#fcfbf8" stroke="#cbc5b8" stroke-width="1.5"/>
+  <rect x="222" y="185" width="36" height="36" rx="4" fill="#fcfbf8" stroke="#cbc5b8" stroke-width="1.5"/>
+  <rect x="263" y="185" width="36" height="36" rx="4" fill="#fcfbf8" stroke="#cbc5b8" stroke-width="1.5"/>
+  <rect x="304" y="185" width="36" height="36" rx="4" fill="#fcfbf8" stroke="#cbc5b8" stroke-width="1.5"/>
+  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#232421" opacity="0.5">Word & Puzzle</text>
 </svg>

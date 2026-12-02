@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="480" height="300">
+  <rect width="480" height="300" fill="#1f211e"/>
+  <polygon points="110,70 148,58 172,92 146,128 102,116 94,88" fill="none" stroke="#fcfbf8" stroke-width="2" opacity="0.85"/>
+  <polygon points="335,62 372,72 380,104 345,118 320,92" fill="none" stroke="#fcfbf8" stroke-width="2" opacity="0.85"/>
+  <polygon points="300,196 330,188 342,216 312,232 288,214" fill="none" stroke="#c59646" stroke-width="2" opacity="0.85"/>
+  <polygon points="118,200 134,195 140,214 122,222" fill="none" stroke="#7da698" stroke-width="2" opacity="0.85"/>
+  <polygon points="240,132 254,168 240,160 226,168" fill="none" stroke="#fcfbf8" stroke-width="2.5"/>
+  <circle cx="240" cy="112" r="2.5" fill="#b86b4b"/><circle cx="240" cy="92" r="2.5" fill="#b86b4b"/>
+  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#e8e4da" opacity="0.5">Arcade</text>
+</svg>

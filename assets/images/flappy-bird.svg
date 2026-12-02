@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="480" height="300">
+  <rect width="480" height="300" fill="#f1eee7"/>
+  <rect x="70" y="36" width="340" height="218" rx="6" fill="#fcfbf8" stroke="#cbc5b8"/>
+  <rect x="160" y="36" width="34" height="74" fill="#2d5a4c" opacity="0.85"/>
+  <rect x="156" y="100" width="42" height="10" rx="2" fill="#2d5a4c"/>
+  <rect x="160" y="178" width="34" height="76" fill="#2d5a4c" opacity="0.85"/>
+  <rect x="156" y="178" width="42" height="10" rx="2" fill="#2d5a4c"/>
+  <rect x="280" y="36" width="34" height="108" fill="#2d5a4c" opacity="0.85"/>
+  <rect x="276" y="134" width="42" height="10" rx="2" fill="#2d5a4c"/>
+  <rect x="280" y="212" width="34" height="42" fill="#2d5a4c" opacity="0.85"/>
+  <rect x="276" y="212" width="42" height="10" rx="2" fill="#2d5a4c"/>
+  <rect x="365" y="36" width="34" height="55" fill="#2d5a4c" opacity="0.85"/>
+  <rect x="361" y="81" width="42" height="10" rx="2" fill="#2d5a4c"/>
+  <rect x="365" y="159" width="34" height="95" fill="#2d5a4c" opacity="0.85"/>
+  <rect x="361" y="159" width="42" height="10" rx="2" fill="#2d5a4c"/>
+  <circle cx="122" cy="144" r="12" fill="#c59646"/>
+  <circle cx="127" cy="140" r="3" fill="#232421"/><polygon points="133,144 143,148 133,151" fill="#b86b4b"/>
+  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#232421" opacity="0.5">Arcade</text>
+</svg>

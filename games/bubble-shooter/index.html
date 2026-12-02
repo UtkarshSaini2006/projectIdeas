@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bubble Shooter</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Bubble Shooter</span>
+      <div class="hud-stats">
+        <span>Score <strong id="score">0</strong></span>
+        <span>Best <strong id="best">0</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">Restart</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="440" height="500"></canvas>
+      <div id="overlay" class="overlay" hidden>
+        <h2 id="ovTitle">Game Over</h2>
+        <p id="ovCopy"></p>
+        <button id="againBtn" class="btn btn-primary" type="button">Play Again</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">Move pointer to aim · Click to shoot · Match 3+ same-color bubbles</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score");
+      const bestEl = document.getElementById("best");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const againBtn = document.getElementById("againBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      const R = 18;
+      const COLS = 11;
+      const ROW_H = R * Math.sqrt(3);
+      const COLORS = ["#2d5a4c", "#b86b4b", "#3a5a6b", "#c59646", "#7b6588"];
+
+      let bubbles = [], aimAngle = -Math.PI / 2, shot = null, curColor = 0, nextColor = 1;
+      let score = 0, best = GameShell.loadBest("bubble-shooter", 0), shotsFired = 0, running = true;
+
+      function cellPos(r, c) {
+        const offset = (r % 2) * R;
+        return { x: 26 + offset + c * (R * 2), y: 26 + r * ROW_H };
+      }
+
+      function startGame() {
+        bubbles = [];
+        for (let r = 0; r < 5; r++) {
+          const maxC = r % 2 ? COLS - 1 : COLS;
+          for (let c = 0; c < maxC; c++) {
+            const p = cellPos(r, c);
+            bubbles.push({ r, c, x: p.x, y: p.y, color: COLORS[Math.floor(Math.random() * COLORS.length)] });
+          }
+        }
+        shot = null;
+        score = 0;
+        shotsFired = 0;
+        curColor = COLORS[Math.floor(Math.random() * COLORS.length)];
+        nextColor = COLORS[Math.floor(Math.random() * COLORS.length)];
+        running = true;
+        overlay.hidden = true;
+        updateHud();
+      }
+
+      function updateHud() {
+        scoreEl.textContent = score;
+        if (score > best) { best = score; GameShell.saveBest("bubble-shooter", best); }
+        bestEl.textContent = best;
+      }
+
+      function shoot() {
+        if (!running || shot) return;
+        const speed = 560;
+        shot = {
+          x: canvas.width / 2,
+          y: canvas.height - 34,
+          vx: Math.cos(aimAngle) * speed,
+          vy: Math.sin(aimAngle) * speed,
+          color: curColor,
+        };
+        curColor = nextColor;
+        nextColor = COLORS[Math.floor(Math.random() * COLORS.length)];
+        GameShell.tone(520, 0.04, "sine", 0.03);
+      }
+
+      function neighbors(b) {
+        return bubbles.filter((o) => o !== b && Math.hypot(o.x - b.x, o.y - b.y) < R * 2.35);
+      }
+
+      function snapShot() {
+        let bestDist = Infinity, bestCell = { r: 0, c: 0, x: 26, y: 26 };
+        const occupied = new Set(bubbles.map((b) => `${b.r},${b.c}`));
+        for (let r = 0; r < 14; r++) {
+          const maxC = r % 2 ? COLS - 1 : COLS;
+          for (let c = 0; c < maxC; c++) {
+            if (occupied.has(`${r},${c}`)) continue;
+            const p = cellPos(r, c);
+            const d = Math.hypot(p.x - shot.x, p.y - shot.y);
+            if (d < bestDist) { bestDist = d; bestCell = { r, c, x: p.x, y: p.y }; }
+          }
+        }
+        const placed = { ...bestCell, color: shot.color };
+        bubbles.push(placed);
+        shot = null;
+
+        // BFS same color
+        const cluster = [placed];
+        const seen = new Set([placed]);
+        for (let i = 0; i < cluster.length; i++) {
+          for (const nb of neighbors(cluster[i])) {
+            if (!seen.has(nb) && nb.color === placed.color) {
+              seen.add(nb);
+              cluster.push(nb);
+            }
+          }
+        }
+
+        if (cluster.length >= 3) {
+          bubbles = bubbles.filter((b) => !seen.has(b));
+          score += cluster.length * 20;
+          GameShell.tone(680, 0.09, "triangle", 0.04);
+
+          // Drop unanchored bubbles
+          const anchored = new Set();
+          const q = bubbles.filter((b) => b.r === 0);
+          q.forEach((b) => anchored.add(b));
+          for (let i = 0; i < q.length; i++) {
+            for (const nb of neighbors(q[i])) {
+              if (!anchored.has(nb)) { anchored.add(nb); q.push(nb); }
+            }
+          }
+          const dropped = bubbles.filter((b) => !anchored.has(b)).length;
+          bubbles = bubbles.filter((b) => anchored.has(b));
+          score += dropped * 30;
+          updateHud();
+        }
+
+        shotsFired++;
+        if (shotsFired % 6 === 0) {
+          // Shift rows down gently
+          for (const b of bubbles) {
+            b.r += 1;
+            const p = cellPos(b.r, b.c);
+            b.x = p.x; b.y = p.y;
+          }
+          const maxC = COLS;
+          for (let c = 0; c < maxC; c++) {
+            const p = cellPos(0, c);
+            bubbles.push({ r: 0, c, x: p.x, y: p.y, color: COLORS[Math.floor(Math.random() * COLORS.length)] });
+          }
+        }
+
+        if (bubbles.length === 0) {
+          running = false;
+          ovTitle.textContent = "Board Cleared!";
+          ovCopy.textContent = `Score: ${score}`;
+          overlay.hidden = false;
+        } else if (bubbles.some((b) => b.y + R >= canvas.height - 62)) {
+          running = false;
+          GameShell.tone(150, 0.25, "sawtooth", 0.045);
+          ovTitle.textContent = "Game Over";
+          ovCopy.textContent = `Bubbles reached the bottom! Score: ${score}`;
+          overlay.hidden = false;
+        }
+      }
+
+      function update(dt) {
+        if (!shot) return;
+        shot.x += shot.vx * dt;
+        shot.y += shot.vy * dt;
+        if (shot.x - R < 6) { shot.x = 6 + R; shot.vx = Math.abs(shot.vx); }
+        if (shot.x + R > canvas.width - 6) { shot.x = canvas.width - 6 - R; shot.vx = -Math.abs(shot.vx); }
+
+        if (shot.y - R <= 10 || bubbles.some((b) => Math.hypot(b.x - shot.x, b.y - shot.y) <= R * 1.85)) {
+          snapShot();
+        }
+      }
+
+      function draw() {
+        ctx.fillStyle = "#fcfbf8";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Danger line
+        ctx.strokeStyle = "#e2ddd2";
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(0, canvas.height - 62);
+        ctx.lineTo(canvas.width, canvas.height - 62);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        for (const b of bubbles) {
+          ctx.fillStyle = b.color;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, R - 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const lx = canvas.width / 2, ly = canvas.height - 34;
+        ctx.strokeStyle = "#78756d";
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(lx + Math.cos(aimAngle) * 110, ly + Math.sin(aimAngle) * 110);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = curColor;
+        ctx.beginPath(); ctx.arc(lx, ly, R - 2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = nextColor;
+        ctx.beginPath(); ctx.arc(lx - 54, ly + 8, R * 0.65, 0, Math.PI * 2); ctx.fill();
+
+        if (shot) {
+          ctx.fillStyle = shot.color;
+          ctx.beginPath(); ctx.arc(shot.x, shot.y, R - 1.5, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (running) update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      canvas.addEventListener("pointermove", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+        const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+        const ang = Math.atan2(y - (canvas.height - 34), x - canvas.width / 2);
+        aimAngle = Math.max(-Math.PI + 0.18, Math.min(-0.18, ang));
+      });
+      canvas.addEventListener("pointerdown", shoot);
+      againBtn.addEventListener("click", startGame);
+      restartBtn.addEventListener("click", startGame);
+
+      startGame();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

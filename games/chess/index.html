@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chess</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+  <style>
+    .chess-board {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      width: min(400px, 92vw);
+      aspect-ratio: 1;
+      border: 2px solid var(--ink);
+      user-select: none;
+    }
+    .sq {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(1.35rem, 4.5vw, 1.85rem);
+      cursor: pointer;
+      position: relative;
+      line-height: 1;
+    }
+    .sq.light { background: #f2efe7; }
+    .sq.dark { background: #c5bdb0; }
+    .sq.sel { background: #9dbcae; }
+    .sq.hint::after {
+      content: "";
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: rgba(45, 90, 76, 0.55);
+      position: absolute;
+    }
+    .sq.cap { box-shadow: inset 0 0 0 3px rgba(184, 107, 75, 0.75); }
+    .sq.white-piece { color: #fcfbf8; text-shadow: 0 1px 2px rgba(35, 36, 33, 0.85); }
+    .sq.black-piece { color: #232421; }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Chess</span>
+      <div class="hud-stats">
+        <span id="status">White to move</span>
+      </div>
+      <div class="hud-actions">
+        <select id="modeSel" class="hud-select" aria-label="Opponent">
+          <option value="ai">vs AI</option>
+          <option value="2p">2 Players</option>
+        </select>
+        <button id="restartBtn" class="btn btn-primary" type="button">New Game</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <div id="board" class="chess-board"></div>
+    </div>
+
+    <div class="controls-hint">Click a piece, then click a highlighted destination square</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const boardEl = document.getElementById("board");
+      const statusEl = document.getElementById("status");
+      const modeSel = document.getElementById("modeSel");
+      const restartBtn = document.getElementById("restartBtn");
+
+      const GLYPH = {
+        wK: "♔", wQ: "♕", wR: "♖", wB: "♗", wN: "♘", wP: "♙",
+        bK: "♚", bQ: "♛", bR: "♜", bB: "♝", bN: "♞", bP: "♟",
+      };
+      const VAL = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 20000 };
+
+      let grid, turn, selected, legalForSel, gameOver, castleRights, epTarget;
+
+      function init() {
+        grid = [
+          ["bR","bN","bB","bQ","bK","bB","bN","bR"],
+          ["bP","bP","bP","bP","bP","bP","bP","bP"],
+          [null,null,null,null,null,null,null,null],
+          [null,null,null,null,null,null,null,null],
+          [null,null,null,null,null,null,null,null],
+          [null,null,null,null,null,null,null,null],
+          ["wP","wP","wP","wP","wP","wP","wP","wP"],
+          ["wR","wN","wB","wQ","wK","wB","wN","wR"],
+        ];
+        turn = "w";
+        selected = null;
+        legalForSel = [];
+        gameOver = false;
+        castleRights = { wK: true, wQ: true, bK: true, bQ: true };
+        epTarget = null;
+        updateStatus();
+        render();
+      }
+
+      const inBounds = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+
+      function pseudoMoves(b, r, c, cr, ep) {
+        const p = b[r][c];
+        if (!p) return [];
+        const col = p[0], kind = p[1], opp = col === "w" ? "b" : "w";
+        const moves = [];
+        const addSlide = (dirs) => {
+          for (const [dr, dc] of dirs) {
+            let nr = r + dr, nc = c + dc;
+            while (inBounds(nr, nc)) {
+              if (!b[nr][nc]) moves.push({ r1: r, c1: c, r2: nr, c2: nc });
+              else {
+                if (b[nr][nc][0] === opp) moves.push({ r1: r, c1: c, r2: nr, c2: nc });
+                break;
+              }
+              nr += dr; nc += dc;
+            }
+          }
+        };
+
+        if (kind === "P") {
+          const dir = col === "w" ? -1 : 1;
+          const startRow = col === "w" ? 6 : 1;
+          if (inBounds(r + dir, c) && !b[r + dir][c]) {
+            moves.push({ r1: r, c1: c, r2: r + dir, c2: c });
+            if (r === startRow && !b[r + 2 * dir][c]) {
+              moves.push({ r1: r, c1: c, r2: r + 2 * dir, c2: c, doublePawn: true });
+            }
+          }
+          for (const dc of [-1, 1]) {
+            const nr = r + dir, nc = c + dc;
+            if (!inBounds(nr, nc)) continue;
+            if (b[nr][nc] && b[nr][nc][0] === opp) moves.push({ r1: r, c1: c, r2: nr, c2: nc });
+            else if (ep && ep[0] === nr && ep[1] === nc) moves.push({ r1: r, c1: c, r2: nr, c2: nc, enPassant: true });
+          }
+        } else if (kind === "N") {
+          for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+            const nr = r + dr, nc = c + dc;
+            if (inBounds(nr, nc) && (!b[nr][nc] || b[nr][nc][0] === opp)) moves.push({ r1: r, c1: c, r2: nr, c2: nc });
+          }
+        } else if (kind === "B") addSlide([[1,1],[1,-1],[-1,1],[-1,-1]]);
+        else if (kind === "R") addSlide([[1,0],[-1,0],[0,1],[0,-1]]);
+        else if (kind === "Q") addSlide([[1,1],[1,-1],[-1,1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]]);
+        else if (kind === "K") {
+          for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+            if (!dr && !dc) continue;
+            const nr = r + dr, nc = c + dc;
+            if (inBounds(nr, nc) && (!b[nr][nc] || b[nr][nc][0] === opp)) moves.push({ r1: r, c1: c, r2: nr, c2: nc });
+          }
+          if (cr) {
+            const row = col === "w" ? 7 : 0;
+            if (r === row && c === 4) {
+              if (cr[col + "K"] && !b[row][5] && !b[row][6] && b[row][7] === col + "R") {
+                moves.push({ r1: r, c1: c, r2: row, c2: 6, castle: "K" });
+              }
+              if (cr[col + "Q"] && !b[row][3] && !b[row][2] && !b[row][1] && b[row][0] === col + "R") {
+                moves.push({ r1: r, c1: c, r2: row, c2: 2, castle: "Q" });
+              }
+            }
+          }
+        }
+        return moves;
+      }
+
+      function applyMoveSim(b, m, cr, ep) {
+        const nb = b.map((row) => [...row]);
+        const piece = nb[m.r1][m.c1];
+        const col = piece[0];
+        nb[m.r2][m.c2] = piece;
+        nb[m.r1][m.c1] = null;
+        if (m.enPassant) nb[m.r1][m.c2] = null;
+        if (m.castle === "K") { nb[m.r1][5] = nb[m.r1][7]; nb[m.r1][7] = null; }
+        if (m.castle === "Q") { nb[m.r1][3] = nb[m.r1][0]; nb[m.r1][0] = null; }
+        if (piece[1] === "P" && (m.r2 === 0 || m.r2 === 7)) nb[m.r2][m.c2] = col + "Q";
+
+        const ncr = { ...cr };
+        if (piece === "wK") { ncr.wK = false; ncr.wQ = false; }
+        if (piece === "bK") { ncr.bK = false; ncr.bQ = false; }
+        if (m.r1 === 7 && m.c1 === 7) ncr.wK = false;
+        if (m.r1 === 7 && m.c1 === 0) ncr.wQ = false;
+        if (m.r1 === 0 && m.c1 === 7) ncr.bK = false;
+        if (m.r1 === 0 && m.c1 === 0) ncr.bQ = false;
+        const nep = m.doublePawn ? [(m.r1 + m.r2) / 2, m.c1] : null;
+        return { nb, ncr, nep };
+      }
+
+      function isAttacked(b, tr, tc, byColor) {
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if (b[r][c]?.[0] === byColor) {
+              const ms = pseudoMoves(b, r, c, null, null);
+              if (ms.some((m) => m.r2 === tr && m.c2 === tc)) return true;
+            }
+          }
+        }
+        return false;
+      }
+
+      function inCheck(b, col) {
+        const opp = col === "w" ? "b" : "w";
+        for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+          if (b[r][c] === col + "K") return isAttacked(b, r, c, opp);
+        }
+        return false;
+      }
+
+      function allLegalMoves(b, col, cr, ep) {
+        const opp = col === "w" ? "b" : "w";
+        const out = [];
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if (b[r][c]?.[0] !== col) continue;
+            for (const m of pseudoMoves(b, r, c, cr, ep)) {
+              if (m.castle) {
+                if (inCheck(b, col)) continue;
+                const passCol = m.castle === "K" ? 5 : 3;
+                if (isAttacked(b, m.r1, passCol, opp)) continue;
+              }
+              const { nb } = applyMoveSim(b, m, cr, ep);
+              if (!inCheck(nb, col)) out.push(m);
+            }
+          }
+        }
+        return out;
+      }
+
+      function evaluate(b) {
+        let s = 0;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const p = b[r][c];
+            if (!p) continue;
+            const centerBonus = (3.5 - Math.abs(3.5 - r)) * 4 + (3.5 - Math.abs(3.5 - c)) * 4;
+            const v = (VAL[p[1]] || 0) + centerBonus;
+            s += p[0] === "b" ? v : -v;
+          }
+        }
+        return s;
+      }
+
+      function minimax(b, depth, alpha, beta, maximizing, cr, ep) {
+        const col = maximizing ? "b" : "w";
+        const moves = allLegalMoves(b, col, cr, ep);
+        if (depth === 0 || moves.length === 0) {
+          if (moves.length === 0) {
+            if (inCheck(b, col)) return { score: maximizing ? -99999 - depth : 99999 + depth };
+            return { score: 0 };
+          }
+          return { score: evaluate(b) };
+        }
+        // Order captures first for speed
+        moves.sort((a, x) => (b[x.r2][x.c2] ? 1 : 0) - (b[a.r2][a.c2] ? 1 : 0));
+        let bestMove = moves[0];
+        if (maximizing) {
+          let maxEval = -Infinity;
+          for (const m of moves) {
+            const { nb, ncr, nep } = applyMoveSim(b, m, cr, ep);
+            const res = minimax(nb, depth - 1, alpha, beta, false, ncr, nep);
+            if (res.score > maxEval) { maxEval = res.score; bestMove = m; }
+            alpha = Math.max(alpha, maxEval);
+            if (beta <= alpha) break;
+          }
+          return { score: maxEval, move: bestMove };
+        } else {
+          let minEval = Infinity;
+          for (const m of moves) {
+            const { nb, ncr, nep } = applyMoveSim(b, m, cr, ep);
+            const res = minimax(nb, depth - 1, alpha, beta, true, ncr, nep);
+            if (res.score < minEval) { minEval = res.score; bestMove = m; }
+            beta = Math.min(beta, minEval);
+            if (beta <= alpha) break;
+          }
+          return { score: minEval, move: bestMove };
+        }
+      }
+
+      function commitMove(m) {
+        const { nb, ncr, nep } = applyMoveSim(grid, m, castleRights, epTarget);
+        grid = nb;
+        castleRights = ncr;
+        epTarget = nep;
+        turn = turn === "w" ? "b" : "w";
+        selected = null;
+        legalForSel = [];
+        GameShell.tone(480, 0.04, "sine", 0.025);
+        updateStatus();
+        render();
+
+        if (!gameOver && modeSel.value === "ai" && turn === "b") {
+          setTimeout(() => {
+            const res = minimax(grid, 2, -Infinity, Infinity, true, castleRights, epTarget);
+            if (res.move) commitMove(res.move);
+          }, 120);
+        }
+      }
+
+      function updateStatus() {
+        const legal = allLegalMoves(grid, turn, castleRights, epTarget);
+        const chk = inCheck(grid, turn);
+        const side = turn === "w" ? "White" : "Black";
+        if (legal.length === 0) {
+          gameOver = true;
+          statusEl.textContent = chk ? `Checkmate! ${turn === "w" ? "Black" : "White"} wins` : "Stalemate — Draw";
+          GameShell.tone(700, 0.2, "triangle", 0.05);
+        } else {
+          statusEl.textContent = chk ? `${side} to move (Check!)` : `${side} to move`;
+        }
+      }
+
+      function render() {
+        boardEl.innerHTML = "";
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const sq = document.createElement("div");
+            sq.className = "sq " + ((r + c) % 2 === 0 ? "light" : "dark");
+            if (selected && selected[0] === r && selected[1] === c) sq.classList.add("sel");
+            const mv = legalForSel.find((m) => m.r2 === r && m.c2 === c);
+            if (mv) sq.classList.add(grid[r][c] ? "cap" : "hint");
+
+            const p = grid[r][c];
+            if (p) {
+              sq.textContent = GLYPH[p];
+              sq.classList.add(p[0] === "w" ? "white-piece" : "black-piece");
+            }
+            sq.addEventListener("click", () => onSquareClick(r, c));
+            boardEl.appendChild(sq);
+          }
+        }
+      }
+
+      function onSquareClick(r, c) {
+        if (gameOver) return;
+        if (modeSel.value === "ai" && turn === "b") return;
+        const mv = legalForSel.find((m) => m.r2 === r && m.c2 === c);
+        if (mv) return commitMove(mv);
+
+        if (grid[r][c]?.[0] === turn) {
+          selected = [r, c];
+          legalForSel = allLegalMoves(grid, turn, castleRights, epTarget).filter((m) => m.r1 === r && m.c1 === c);
+        } else {
+          selected = null;
+          legalForSel = [];
+        }
+        render();
+      }
+
+      modeSel.addEventListener("change", init);
+      restartBtn.addEventListener("click", init);
+      init();
+    })();
+  </script>
+</body>
+</html>

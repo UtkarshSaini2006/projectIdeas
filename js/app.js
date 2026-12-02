@@ -43,6 +43,7 @@
     themeLabel: document.getElementById("themeLabel"),
     // Modal
     modal: document.getElementById("gameModal"),
+    modalDialog: document.querySelector("#gameModal .modal-dialog"),
     modalMeta: document.getElementById("modalMeta"),
     modalTitle: document.getElementById("modalTitle"),
     modalDescription: document.getElementById("modalDescription"),
@@ -232,6 +233,8 @@
     // Image
     const media = document.createElement("div");
     media.className = "card-media";
+    media.title = `Play ${game.title}`;
+    media.addEventListener("click", () => openModal(filteredIdx, true));
 
     const img = document.createElement("img");
     img.src = game.image;
@@ -302,20 +305,36 @@
     const footer = document.createElement("div");
     footer.className = "card-footer";
 
-    const playLink = document.createElement("a");
-    playLink.className = "proto-link";
-    playLink.href = game.prototypeUrl;
-    playLink.target = "_blank";
-    playLink.rel = "noopener noreferrer";
-    playLink.textContent = "Play prototype ↗";
+    const playHereBtn = document.createElement("button");
+    playHereBtn.type = "button";
+    playHereBtn.className = "proto-link";
+    playHereBtn.style.background = "none";
+    playHereBtn.style.border = "none";
+    playHereBtn.style.padding = "0";
+    playHereBtn.style.cursor = "pointer";
+    playHereBtn.textContent = "Play now";
+    playHereBtn.addEventListener("click", () => openModal(filteredIdx, true));
+
+    const footerActions = document.createElement("div");
+    footerActions.style.display = "flex";
+    footerActions.style.gap = "0.45rem";
+    footerActions.style.alignItems = "center";
+
+    const newTabLink = document.createElement("a");
+    newTabLink.className = "details-btn";
+    newTabLink.href = game.prototypeUrl;
+    newTabLink.target = "_blank";
+    newTabLink.rel = "noopener noreferrer";
+    newTabLink.textContent = "New tab ↗";
 
     const detailsBtn = document.createElement("button");
     detailsBtn.type = "button";
     detailsBtn.className = "details-btn";
-    detailsBtn.textContent = "Details";
-    detailsBtn.addEventListener("click", () => openModal(filteredIdx));
+    detailsBtn.textContent = "Rules";
+    detailsBtn.addEventListener("click", () => openModal(filteredIdx, false));
 
-    footer.append(playLink, detailsBtn);
+    footerActions.append(detailsBtn, newTabLink);
+    footer.append(playHereBtn, footerActions);
     body.append(topMeta, title, desc, rulesBlock, howBlock, footer);
     card.append(media, body);
     return card;
@@ -375,11 +394,33 @@
     el.modalBookmarkBtn.setAttribute("aria-pressed", String(saved));
   }
 
-  function openModal(filteredIdx) {
+  function setEmbedState(active, game) {
+    state.embedActive = active;
+    el.modalDialog.classList.toggle("playing", active);
+    if (active && game) {
+      el.modalImage.hidden = true;
+      el.modalIframeWrap.hidden = false;
+      el.modalIframe.src = game.prototypeUrl;
+      el.modalEmbedBtn.textContent = "Show artwork";
+      el.modalIframe.onload = () => {
+        try {
+          el.modalIframe.contentWindow.focus();
+        } catch {
+          // Ignore cross-origin focus
+        }
+      };
+    } else {
+      el.modalIframe.src = "about:blank";
+      el.modalIframeWrap.hidden = true;
+      el.modalImage.hidden = false;
+      el.modalEmbedBtn.textContent = "Play here";
+    }
+  }
+
+  function openModal(filteredIdx, autoPlay = false) {
     const game = state.filtered[filteredIdx];
     if (!game) return;
     state.modalIndex = filteredIdx;
-    state.embedActive = false;
 
     el.modalMeta.textContent = `${formatNum(game.number)} · ${game.category} · ${game.difficulty}`;
     el.modalTitle.textContent = game.title;
@@ -395,10 +436,6 @@
         el.modalImage.src = game.fallbackImage;
       }
     };
-    el.modalImage.hidden = false;
-    el.modalIframeWrap.hidden = true;
-    el.modalIframe.src = "about:blank";
-    el.modalEmbedBtn.textContent = "Preview here";
 
     el.modalRules.innerHTML = "";
     for (const r of game.rules || []) {
@@ -412,15 +449,13 @@
     el.modalNextBtn.disabled = filteredIdx >= state.filtered.length - 1;
     el.modal.hidden = false;
     document.body.style.overflow = "hidden";
-    el.modalCloseBtn.focus();
+    setEmbedState(autoPlay, game);
+    if (!autoPlay) el.modalCloseBtn.focus();
   }
 
   function closeModal() {
     el.modal.hidden = true;
-    el.modalIframe.src = "about:blank";
-    el.modalIframeWrap.hidden = true;
-    el.modalImage.hidden = false;
-    state.embedActive = false;
+    setEmbedState(false, null);
     state.modalIndex = -1;
     document.body.style.overflow = "";
   }
@@ -533,18 +568,7 @@
   el.modalEmbedBtn.addEventListener("click", () => {
     const g = state.filtered[state.modalIndex];
     if (!g) return;
-    state.embedActive = !state.embedActive;
-    if (state.embedActive) {
-      el.modalImage.hidden = true;
-      el.modalIframeWrap.hidden = false;
-      el.modalIframe.src = g.prototypeUrl;
-      el.modalEmbedBtn.textContent = "Show image";
-    } else {
-      el.modalIframe.src = "about:blank";
-      el.modalIframeWrap.hidden = true;
-      el.modalImage.hidden = false;
-      el.modalEmbedBtn.textContent = "Preview here";
-    }
+    setEmbedState(!state.embedActive, g);
   });
 
   el.modalCopyBtn.addEventListener("click", async () => {
@@ -570,8 +594,8 @@
   document.addEventListener("keydown", (e) => {
     if (!el.modal.hidden) {
       if (e.key === "Escape") closeModal();
-      else if (e.key === "ArrowLeft" && state.modalIndex > 0) openModal(state.modalIndex - 1);
-      else if (e.key === "ArrowRight" && state.modalIndex < state.filtered.length - 1) openModal(state.modalIndex + 1);
+      else if (!state.embedActive && e.key === "ArrowLeft" && state.modalIndex > 0) openModal(state.modalIndex - 1);
+      else if (!state.embedActive && e.key === "ArrowRight" && state.modalIndex < state.filtered.length - 1) openModal(state.modalIndex + 1);
       return;
     }
     if (e.key === "/" && document.activeElement !== el.searchInput) {

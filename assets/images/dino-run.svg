@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="480" height="300">
+  <rect width="480" height="300" fill="#f1eee7"/>
+  <line x1="60" y1="224" x2="420" y2="224" stroke="#232421" stroke-width="2"/>
+  <path d="M112 224 v-28 h-8 v-10 h12 v-22 h24 v14 h-12 v8 h10 v6 h-10 v14 h8 v18 h-6 v-12 h-12 v12 z" fill="#232421"/>
+  <rect x="132" y="168" width="3" height="3" fill="#f1eee7"/>
+  <rect x="262" y="190" width="8" height="34" rx="3" fill="#2d5a4c"/>
+  <rect x="256" y="198" width="5" height="12" rx="2" fill="#2d5a4c"/><rect x="271" y="202" width="5" height="10" rx="2" fill="#2d5a4c"/>
+  <rect x="278" y="200" width="8" height="24" rx="3" fill="#2d5a4c"/>
+  <rect x="272" y="208" width="5" height="12" rx="2" fill="#2d5a4c"/><rect x="287" y="212" width="5" height="10" rx="2" fill="#2d5a4c"/>
+  <rect x="355" y="184" width="8" height="40" rx="3" fill="#2d5a4c"/>
+  <rect x="349" y="192" width="5" height="12" rx="2" fill="#2d5a4c"/><rect x="364" y="196" width="5" height="10" rx="2" fill="#2d5a4c"/>
+  <path d="M310 112 l18 -6 l-6 12 l14 2 l-20 4 z" fill="#3a5a6b" opacity="0.75"/>
+  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#232421" opacity="0.5">Platformer</text>
+</svg>

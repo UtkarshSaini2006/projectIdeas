@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="480" height="300">
+  <rect width="480" height="300" fill="#eaf0ec"/>
+  <rect x="84" y="54" width="312" height="190" rx="76" fill="none" stroke="#7d7970" stroke-width="44"/>
+  <rect x="84" y="54" width="312" height="190" rx="76" fill="none" stroke="#fcfbf8" stroke-width="1.5" stroke-dasharray="10 10"/>
+  <rect x="210" y="34" width="28" height="16" rx="4" fill="#2d5a4c"/><rect x="255" y="44" width="28" height="16" rx="4" fill="#b86b4b"/>
+  <rect x="190" y="232" width="28" height="16" rx="4" fill="#3a5a6b"/>
+  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#232421" opacity="0.5">Sports & Racing</text>
+</svg>

@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2048</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+  <style>
+    .board {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      width: min(360px, 92vw);
+      aspect-ratio: 1;
+      padding: 10px;
+      background: #d8d2c5;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      touch-action: none;
+    }
+    .tile {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 1.45rem;
+      background: #e8e3d8;
+      color: var(--ink);
+      user-select: none;
+      transition: transform 0.08s ease;
+    }
+    .tile[data-v="2"] { background: #fcfbf8; }
+    .tile[data-v="4"] { background: #f2eadc; }
+    .tile[data-v="8"] { background: #d9a066; color: #fcfbf8; }
+    .tile[data-v="16"] { background: #c97f53; color: #fcfbf8; }
+    .tile[data-v="32"] { background: #b86b4b; color: #fcfbf8; }
+    .tile[data-v="64"] { background: #9c4f38; color: #fcfbf8; }
+    .tile[data-v="128"] { background: #6b8f7f; color: #fcfbf8; font-size: 1.25rem; }
+    .tile[data-v="256"] { background: #4a7565; color: #fcfbf8; font-size: 1.25rem; }
+    .tile[data-v="512"] { background: #2d5a4c; color: #fcfbf8; font-size: 1.25rem; }
+    .tile[data-v="1024"] { background: #3a5a6b; color: #fcfbf8; font-size: 1.05rem; }
+    .tile[data-v="2048"] { background: #c59646; color: #fcfbf8; font-size: 1.05rem; }
+    .tile[data-v="4096"] { background: #232421; color: #fcfbf8; font-size: 1.05rem; }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">2048</span>
+      <div class="hud-stats">
+        <span>Score <strong id="score">0</strong></span>
+        <span>Best <strong id="best">0</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="undoBtn" class="btn" type="button">Undo</button>
+        <button id="restartBtn" class="btn btn-primary" type="button">New Game</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <div id="board" class="board" aria-label="2048 grid"></div>
+      <div id="overlay" class="overlay" hidden>
+        <h2 id="ovTitle">You Reached 2048!</h2>
+        <p id="ovCopy">Keep playing for a higher score or start a fresh board.</p>
+        <div class="hud-actions">
+          <button id="keepBtn" class="btn" type="button">Keep Playing</button>
+          <button id="againBtn" class="btn btn-primary" type="button">New Game</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls-hint">Arrow Keys, WASD, or Swipe to slide and merge tiles</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const boardEl = document.getElementById("board");
+      const scoreEl = document.getElementById("score");
+      const bestEl = document.getElementById("best");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const keepBtn = document.getElementById("keepBtn");
+      const againBtn = document.getElementById("againBtn");
+      const undoBtn = document.getElementById("undoBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      let grid, score, best = GameShell.loadBest("2048", 0), prevState = null, wonShown = false;
+
+      function spawnTile() {
+        const empty = [];
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 4; c++) if (grid[r][c] === 0) empty.push([r, c]);
+        }
+        if (!empty.length) return;
+        const [r, c] = empty[Math.floor(Math.random() * empty.length)];
+        grid[r][c] = Math.random() < 0.9 ? 2 : 4;
+      }
+
+      function newGame() {
+        grid = Array.from({ length: 4 }, () => [0, 0, 0, 0]);
+        score = 0;
+        prevState = null;
+        wonShown = false;
+        overlay.hidden = true;
+        spawnTile();
+        spawnTile();
+        render();
+      }
+
+      function slideRow(row) {
+        const vals = row.filter((v) => v !== 0);
+        let gained = 0;
+        for (let i = 0; i < vals.length - 1; i++) {
+          if (vals[i] === vals[i + 1]) {
+            vals[i] *= 2;
+            gained += vals[i];
+            vals.splice(i + 1, 1);
+          }
+        }
+        while (vals.length < 4) vals.push(0);
+        return { vals, gained };
+      }
+
+      function move(dir) {
+        const snapshot = { grid: grid.map((r) => [...r]), score };
+        let moved = false;
+        let gainedTotal = 0;
+
+        for (let i = 0; i < 4; i++) {
+          let line = [];
+          for (let j = 0; j < 4; j++) {
+            if (dir === "left") line.push(grid[i][j]);
+            else if (dir === "right") line.push(grid[i][3 - j]);
+            else if (dir === "up") line.push(grid[j][i]);
+            else line.push(grid[3 - j][i]);
+          }
+          const { vals, gained } = slideRow(line);
+          gainedTotal += gained;
+          for (let j = 0; j < 4; j++) {
+            const r = dir === "left" || dir === "right" ? i : (dir === "up" ? j : 3 - j);
+            const c = dir === "left" ? j : (dir === "right" ? 3 - j : i);
+            if (grid[r][c] !== vals[j]) moved = true;
+            grid[r][c] = vals[j];
+          }
+        }
+
+        if (!moved) return;
+        prevState = snapshot;
+        score += gainedTotal;
+        if (gainedTotal > 0) GameShell.tone(540, 0.04, "sine", 0.03);
+        spawnTile();
+        render();
+
+        if (!wonShown && grid.some((r) => r.includes(2048))) {
+          wonShown = true;
+          keepBtn.hidden = false;
+          ovTitle.textContent = "You Reached 2048!";
+          ovCopy.textContent = "Keep sliding to chase higher tiles, or start a new board.";
+          overlay.hidden = false;
+        } else if (isGameOver()) {
+          keepBtn.hidden = true;
+          ovTitle.textContent = "No Moves Left";
+          ovCopy.textContent = `Final score: ${score}`;
+          overlay.hidden = false;
+        }
+      }
+
+      function isGameOver() {
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 4; c++) {
+            if (grid[r][c] === 0) return false;
+            if (r < 3 && grid[r][c] === grid[r + 1][c]) return false;
+            if (c < 3 && grid[r][c] === grid[r][c + 1]) return false;
+          }
+        }
+        return true;
+      }
+
+      function render() {
+        scoreEl.textContent = score;
+        if (score > best) {
+          best = score;
+          GameShell.saveBest("2048", best);
+        }
+        bestEl.textContent = best;
+        boardEl.innerHTML = "";
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 4; c++) {
+            const v = grid[r][c];
+            const div = document.createElement("div");
+            div.className = "tile";
+            if (v) {
+              div.dataset.v = String(v > 4096 ? 4096 : v);
+              div.textContent = String(v);
+            }
+            boardEl.appendChild(div);
+          }
+        }
+      }
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") move("left");
+        else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") move("right");
+        else if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") move("up");
+        else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") move("down");
+      });
+
+      let ts = null;
+      boardEl.addEventListener("touchstart", (e) => { ts = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
+      boardEl.addEventListener("touchend", (e) => {
+        if (!ts) return;
+        const dx = e.changedTouches[0].clientX - ts.x;
+        const dy = e.changedTouches[0].clientY - ts.y;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) > 18) {
+          if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? "right" : "left");
+          else move(dy > 0 ? "down" : "up");
+        }
+        ts = null;
+      }, { passive: true });
+
+      undoBtn.addEventListener("click", () => {
+        if (!prevState) return;
+        grid = prevState.grid;
+        score = prevState.score;
+        prevState = null;
+        overlay.hidden = true;
+        render();
+      });
+      keepBtn.addEventListener("click", () => { overlay.hidden = true; });
+      againBtn.addEventListener("click", newGame);
+      restartBtn.addEventListener("click", newGame);
+
+      newGame();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grand Prix Drift</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Grand Prix Drift</span>
+      <div class="hud-stats">
+        <span>Lap <strong id="lap">1/3</strong></span>
+        <span>Time <strong id="time">0.0s</strong></span>
+        <span>Best <strong id="best">—</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">Restart</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="600" height="400"></canvas>
+      <div id="overlay" class="overlay">
+        <h2 id="ovTitle">Grand Prix Drift</h2>
+        <p id="ovCopy">Complete 3 laps around the circuit faster than the AI rivals. Stay on the tarmac for maximum speed.</p>
+        <button id="startBtn" class="btn btn-primary" type="button">Start Race</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">W / Up accelerate · S / Down brake · A / D or Left / Right steer</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const lapEl = document.getElementById("lap");
+      const timeEl = document.getElementById("time");
+      const bestEl = document.getElementById("best");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      const WAYPOINTS = [
+        { x: 300, y: 74 }, { x: 495, y: 74 }, { x: 526, y: 195 },
+        { x: 495, y: 324 }, { x: 300, y: 324 }, { x: 105, y: 324 },
+        { x: 74, y: 195 }, { x: 105, y: 74 },
+      ];
+
+      let player, rivals, lap, checkpoint, elapsed, best = GameShell.loadBest("top-down-racer", 0), running = false;
+      const keys = {};
+
+      function startRace() {
+        player = { x: 260, y: 74, ang: 0, speed: 0 };
+        rivals = [
+          { x: 230, y: 62, ang: 0, wp: 1, speed: 192, color: "#b86b4b" },
+          { x: 230, y: 86, ang: 0, wp: 1, speed: 176, color: "#3a5a6b" },
+        ];
+        lap = 1;
+        checkpoint = false;
+        elapsed = 0;
+        overlay.hidden = true;
+        running = true;
+        updateHud();
+      }
+
+      function updateHud() {
+        lapEl.textContent = `${Math.min(3, lap)}/3`;
+        timeEl.textContent = elapsed.toFixed(1) + "s";
+        bestEl.textContent = best > 0 ? best.toFixed(1) + "s" : "—";
+      }
+
+      function onTrack(x, y) {
+        const cx = canvas.width / 2, cy = canvas.height / 2;
+        // Rounded stadium track ring
+        const outer = x > 34 && x < 566 && y > 34 && y < 366;
+        const inner = x > 120 && x < 480 && y > 120 && y < 280;
+        return outer && !inner;
+      }
+
+      function update(dt) {
+        elapsed += dt;
+        const accel = (keys.ArrowUp || keys.w || keys.W) ? 260 : (keys.ArrowDown || keys.s || keys.S) ? -180 : 0;
+        player.speed += accel * dt;
+        const maxSpd = onTrack(player.x, player.y) ? 245 : 130;
+        player.speed *= Math.pow(0.55, dt);
+        player.speed = Math.max(-90, Math.min(maxSpd, player.speed));
+
+        const steer = (keys.ArrowRight || keys.d || keys.D ? 1 : 0) - (keys.ArrowLeft || keys.a || keys.A ? 1 : 0);
+        if (Math.abs(player.speed) > 10) {
+          player.ang += steer * 3.1 * dt * Math.sign(player.speed);
+        }
+        player.x = Math.max(16, Math.min(canvas.width - 16, player.x + Math.cos(player.ang) * player.speed * dt));
+        player.y = Math.max(16, Math.min(canvas.height - 16, player.y + Math.sin(player.ang) * player.speed * dt));
+
+        // Checkpoint & Finish line at x=300, y<120
+        if (player.y > 260) checkpoint = true;
+        if (checkpoint && player.x >= 295 && player.x <= 325 && player.y < 125) {
+          checkpoint = false;
+          lap++;
+          GameShell.tone(660, 0.1, "triangle", 0.04);
+          if (lap > 3) {
+            running = false;
+            if (best === 0 || elapsed < best) {
+              best = elapsed;
+              GameShell.saveBest("top-down-racer", best);
+            }
+            updateHud();
+            ovTitle.textContent = "Finish!";
+            ovCopy.textContent = `3 Laps completed in ${elapsed.toFixed(2)}s!`;
+            startBtn.textContent = "Race Again";
+            overlay.hidden = false;
+            return;
+          }
+        }
+
+        // AI rivals
+        for (const r of rivals) {
+          const tgt = WAYPOINTS[r.wp];
+          const dx = tgt.x - r.x, dy = tgt.y - r.y;
+          const dist = Math.hypot(dx, dy);
+          r.ang = Math.atan2(dy, dx);
+          r.x += Math.cos(r.ang) * r.speed * dt;
+          r.y += Math.sin(r.ang) * r.speed * dt;
+          if (dist < 24) r.wp = (r.wp + 1) % WAYPOINTS.length;
+        }
+
+        updateHud();
+      }
+
+      function drawCar(x, y, ang, color) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(ang);
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.roundRect(-13, -7, 26, 14, 4); ctx.fill();
+        ctx.strokeStyle = "#232421"; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.fillStyle = "#fcfbf8";
+        ctx.fillRect(3, -5, 5, 10);
+        ctx.restore();
+      }
+
+      function draw() {
+        ctx.fillStyle = "#d9e2d5";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Asphalt
+        ctx.fillStyle = "#484a45";
+        ctx.beginPath(); ctx.roundRect(34, 34, 532, 332, 68); ctx.fill();
+        ctx.fillStyle = "#d9e2d5";
+        ctx.beginPath(); ctx.roundRect(120, 120, 360, 160, 36); ctx.fill();
+
+        // Center dashed line
+        ctx.strokeStyle = "rgba(252,251,248,0.4)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([12, 12]);
+        ctx.beginPath(); ctx.roundRect(77, 77, 446, 246, 52); ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Start/Finish line
+        ctx.fillStyle = "#fcfbf8";
+        for (let i = 0; i < 8; i++) {
+          ctx.fillStyle = i % 2 === 0 ? "#fcfbf8" : "#232421";
+          ctx.fillRect(296, 36 + i * 10, 8, 10);
+        }
+
+        if (rivals) for (const r of rivals) drawCar(r.x, r.y, r.ang, r.color);
+        if (player) drawCar(player.x, player.y, player.ang, "#2d5a4c");
+      }
+
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (running) update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener("keydown", (e) => { keys[e.key] = true; });
+      window.addEventListener("keyup", (e) => { keys[e.key] = false; });
+      startBtn.addEventListener("click", startRace);
+      restartBtn.addEventListener("click", startRace);
+
+      startRace();
+      running = false;
+      overlay.hidden = false;
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

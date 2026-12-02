@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Twin-Stick Alien Shooter</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Twin-Stick Alien Shooter</span>
+      <div class="hud-stats">
+        <span>Score <strong id="score">0</strong></span>
+        <span>Best <strong id="best">0</strong></span>
+        <span>HP <strong id="hp">100</strong></span>
+        <span>Wave <strong id="wave">1</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">Restart</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="580" height="400"></canvas>
+      <div id="overlay" class="overlay dark">
+        <h2 id="ovTitle">Twin-Stick Alien Shooter</h2>
+        <p id="ovCopy">Move with WASD and aim with your mouse to blast incoming alien swarms. Press Space to dash out of danger.</p>
+        <button id="startBtn" class="btn btn-primary" type="button">Start Mission</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">WASD / Arrows move · Mouse aim · Hold Click to fire · Space to dash</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score");
+      const bestEl = document.getElementById("best");
+      const hpEl = document.getElementById("hp");
+      const waveEl = document.getElementById("wave");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      let player, aliens, bullets, score = 0, best = GameShell.loadBest("alien-shooter", 0), wave = 1, spawnTimer = 0, running = false;
+      let mouse = { x: 400, y: 200 }, firing = false;
+      const keys = {};
+
+      function startGame() {
+        player = { x: canvas.width / 2, y: canvas.height / 2, r: 12, hp: 100, cd: 0, dashCd: 0 };
+        aliens = [];
+        bullets = [];
+        score = 0;
+        wave = 1;
+        spawnTimer = 0.2;
+        overlay.hidden = true;
+        running = true;
+        updateHud();
+      }
+
+      function updateHud() {
+        scoreEl.textContent = score;
+        if (score > best) { best = score; GameShell.saveBest("alien-shooter", best); }
+        bestEl.textContent = best;
+        hpEl.textContent = Math.max(0, Math.ceil(player.hp));
+        waveEl.textContent = wave;
+      }
+
+      function dash() {
+        if (!running || player.dashCd > 0) return;
+        const mx = (keys.ArrowRight || keys.d || keys.D ? 1 : 0) - (keys.ArrowLeft || keys.a || keys.A ? 1 : 0);
+        const my = (keys.ArrowDown || keys.s || keys.S ? 1 : 0) - (keys.ArrowUp || keys.w || keys.W ? 1 : 0);
+        const ang = (mx || my) ? Math.atan2(my, mx) : Math.atan2(mouse.y - player.y, mouse.x - player.x);
+        player.x = Math.max(18, Math.min(canvas.width - 18, player.x + Math.cos(ang) * 72));
+        player.y = Math.max(18, Math.min(canvas.height - 18, player.y + Math.sin(ang) * 72));
+        player.dashCd = 1.4;
+        GameShell.tone(420, 0.06, "triangle", 0.03);
+      }
+
+      function update(dt) {
+        const mx = (keys.ArrowRight || keys.d || keys.D ? 1 : 0) - (keys.ArrowLeft || keys.a || keys.A ? 1 : 0);
+        const my = (keys.ArrowDown || keys.s || keys.S ? 1 : 0) - (keys.ArrowUp || keys.w || keys.W ? 1 : 0);
+        const mag = Math.hypot(mx, my) || 1;
+        player.x = Math.max(16, Math.min(canvas.width - 16, player.x + (mx / mag) * 185 * dt));
+        player.y = Math.max(16, Math.min(canvas.height - 16, player.y + (my / mag) * 185 * dt));
+        if (player.cd > 0) player.cd -= dt;
+        if (player.dashCd > 0) player.dashCd -= dt;
+
+        if (firing && player.cd <= 0) {
+          const ang = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+          bullets.push({ x: player.x, y: player.y, vx: Math.cos(ang) * 460, vy: Math.sin(ang) * 460, life: 1.2 });
+          player.cd = 0.13;
+          GameShell.tone(620, 0.025, "square", 0.015);
+        }
+
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          const side = Math.floor(Math.random() * 4);
+          let ax = 0, ay = 0;
+          if (side === 0) { ax = Math.random() * canvas.width; ay = -16; }
+          else if (side === 1) { ax = canvas.width + 16; ay = Math.random() * canvas.height; }
+          else if (side === 2) { ax = Math.random() * canvas.width; ay = canvas.height + 16; }
+          else { ax = -16; ay = Math.random() * canvas.height; }
+          aliens.push({ x: ax, y: ay, r: 12, hp: 20 + wave * 8, speed: 68 + wave * 6 });
+          spawnTimer = Math.max(0.28, 1.0 - wave * 0.07);
+        }
+
+        for (let i = bullets.length - 1; i >= 0; i--) {
+          const b = bullets[i];
+          b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+          if (b.life <= 0) { bullets.splice(i, 1); continue; }
+          for (let j = aliens.length - 1; j >= 0; j--) {
+            const a = aliens[j];
+            if (Math.hypot(b.x - a.x, b.y - a.y) < a.r + 4) {
+              a.hp -= 20;
+              bullets.splice(i, 1);
+              if (a.hp <= 0) {
+                aliens.splice(j, 1);
+                score += 25;
+                wave = 1 + Math.floor(score / 300);
+                GameShell.tone(240, 0.05, "sawtooth", 0.025);
+                updateHud();
+              }
+              break;
+            }
+          }
+        }
+
+        for (const a of aliens) {
+          const dx = player.x - a.x, dy = player.y - a.y;
+          const d = Math.hypot(dx, dy) || 1;
+          a.x += (dx / d) * a.speed * dt;
+          a.y += (dy / d) * a.speed * dt;
+          if (d < player.r + a.r) {
+            player.hp -= 35 * dt;
+            updateHud();
+            if (player.hp <= 0) {
+              running = false;
+              GameShell.tone(140, 0.25, "sawtooth", 0.05);
+              ovTitle.textContent = "Overrun";
+              ovCopy.textContent = `Final score: ${score} (Wave ${wave})`;
+              startBtn.textContent = "Play Again";
+              overlay.hidden = false;
+              return;
+            }
+          }
+        }
+      }
+
+      function draw() {
+        ctx.fillStyle = "#1b1d1a";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        for (const a of aliens) {
+          ctx.fillStyle = "#c9785a";
+          ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#1b1d1a";
+          ctx.fillRect(a.x - 5, a.y - 3, 3, 3);
+          ctx.fillRect(a.x + 2, a.y - 3, 3, 3);
+        }
+
+        ctx.fillStyle = "#e8c468";
+        for (const b of bullets) {
+          ctx.beginPath(); ctx.arc(b.x, b.y, 3.5, 0, Math.PI * 2); ctx.fill();
+        }
+
+        if (player) {
+          const ang = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+          ctx.save();
+          ctx.translate(player.x, player.y);
+          ctx.rotate(ang);
+          ctx.fillStyle = "#7da698";
+          ctx.beginPath(); ctx.arc(0, 0, player.r, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#fcfbf8";
+          ctx.fillRect(6, -3, 12, 6);
+          ctx.restore();
+        }
+      }
+
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (running) update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener("keydown", (e) => {
+        keys[e.key] = true;
+        if (e.key === " ") dash();
+      });
+      window.addEventListener("keyup", (e) => { keys[e.key] = false; });
+      canvas.addEventListener("pointermove", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        mouse.x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+        mouse.y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+      });
+      canvas.addEventListener("pointerdown", () => { firing = true; });
+      window.addEventListener("pointerup", () => { firing = false; });
+      startBtn.addEventListener("click", startGame);
+      restartBtn.addEventListener("click", startGame);
+
+      player = { x: 290, y: 200, r: 12, hp: 100 }; aliens = []; bullets = [];
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

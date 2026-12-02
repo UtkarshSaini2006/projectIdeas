@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="480" height="300">
+  <rect width="480" height="300" fill="#f1eee7"/>
+  <line x1="60" y1="216" x2="420" y2="216" stroke="#232421" stroke-width="2.5"/>
+  <rect x="116" y="176" width="36" height="36" rx="4" fill="#2d5a4c" stroke="#232421" stroke-width="2"/>
+  <rect x="124" y="185" width="6" height="6" fill="#fcfbf8"/><rect x="138" y="185" width="6" height="6" fill="#fcfbf8"/>
+  <polygon points="210,216 223,188 236,216" fill="#b86b4b"/>
+  <polygon points="236,216 249,188 262,216" fill="#b86b4b"/>
+  <polygon points="330,216 343,188 356,216" fill="#b86b4b"/>
+  <polygon points="356,216 369,188 382,216" fill="#b86b4b"/>
+  <rect x="278" y="168" width="38" height="48" fill="#3a5a6b" opacity="0.85"/>
+  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#232421" opacity="0.5">Platformer</text>
+</svg>

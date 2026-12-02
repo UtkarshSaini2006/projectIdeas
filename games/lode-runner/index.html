@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lode Runner</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Lode Runner</span>
+      <div class="hud-stats">
+        <span>Gold <strong id="gold">0/0</strong></span>
+        <span>Score <strong id="score">0</strong></span>
+        <span>Lives <strong id="lives">3</strong></span>
+        <span>Level <strong id="level">1</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">Restart</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="576" height="384"></canvas>
+      <div id="overlay" class="overlay">
+        <h2 id="ovTitle">Lode Runner</h2>
+        <p id="ovCopy">Collect every gold chest to unlock the top escape ladder. Press Z or X to dig temporary pits in brick floors to trap guards.</p>
+        <button id="startBtn" class="btn btn-primary" type="button">Start Run</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">Arrow Keys / WASD to run &amp; climb · Z / X (or Q / E) to dig left / right</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const goldEl = document.getElementById("gold");
+      const scoreEl = document.getElementById("score");
+      const livesEl = document.getElementById("lives");
+      const levelEl = document.getElementById("level");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      const TILE = 24;
+      const COLS = 24, ROWS = 16;
+      // Legend: # brick, = concrete, H ladder, - rope, $ gold, P player, G guard, E escape ladder
+      const LEVELS = [
+        [
+          ".......E................",
+          ".......E....$...........",
+          "...$...HBBBBBBBBH.......",
+          "BBBBBBBH........H.......",
+          ".......H...--...H....$..",
+          "...G...H........HBBBBBBB",
+          "BBBBBBBH....$...H.......",
+          ".......HBBBBBBBBH.......",
+          "..$....H........H...G...",
+          "BBBBBBBH........HBBBBBBB",
+          ".......H..$.....H.......",
+          ".......HBBBBBBBBH.......",
+          "...P............H....$..",
+          "BBBBBBBBBBBBBBBBBBBBBBBB",
+          "========================",
+          "========================",
+        ],
+        [
+          "................E.......",
+          "....$...........E...$...",
+          "..HBBBBBH.......HBBBBBH.",
+          "..H.....H..---..H.....H.",
+          "..H..G..H.......H..G..H.",
+          "BBHBBBBBH.......HBBBBBH.",
+          "........H...$...H.......",
+          "....$...HBBBBBBBH.......",
+          "BBBBBBHHH.......HHHBBBBB",
+          "......H...........H.....",
+          "..$...H.....$.....H...$.",
+          "BBBBBBHBBBBBBBBBBBHBBBBB",
+          "...P....................",
+          "BBBBBBBBBBBBBBBBBBBBBBBB",
+          "========================",
+          "========================",
+        ],
+      ];
+
+      let levelIdx = 0, score = 0, lives = 3, running = false;
+      let grid = [], dug = [], totalGold = 0, gotGold = 0, escapeOpen = false;
+      let player = { x: 3, y: 12 };
+      let guards = [];
+      let moveCd = 0, guardCd = 0;
+      const keys = {};
+
+      function loadLevel(idx) {
+        const raw = LEVELS[idx].map((r) => r.replace(/B/g, "#").split(""));
+        grid = raw;
+        dug = [];
+        guards = [];
+        totalGold = 0;
+        gotGold = 0;
+        escapeOpen = false;
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            if (grid[r][c] === "$") totalGold++;
+            else if (grid[r][c] === "P") { player = { x: c, y: r }; grid[r][c] = "."; }
+            else if (grid[r][c] === "G") { guards.push({ x: c, y: r, trapped: 0 }); grid[r][c] = "."; }
+          }
+        }
+        updateHud();
+      }
+
+      function startGame() {
+        levelIdx = 0;
+        score = 0;
+        lives = 3;
+        loadLevel(0);
+        overlay.hidden = true;
+        running = true;
+      }
+
+      function updateHud() {
+        goldEl.textContent = `${gotGold}/${totalGold}`;
+        scoreEl.textContent = score;
+        livesEl.textContent = lives;
+        levelEl.textContent = levelIdx + 1;
+      }
+
+      function solid(c, r) {
+        if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return true;
+        const ch = grid[r][c];
+        return ch === "#" || ch === "=";
+      }
+
+      function support(c, r) {
+        if (r >= ROWS - 1) return true;
+        const ch = grid[r][c];
+        if (ch === "H" || (ch === "E" && escapeOpen) || ch === "-") return true;
+        const below = grid[r + 1][c];
+        if (below === "#" || below === "=" || below === "H" || (below === "E" && escapeOpen)) return true;
+        if (guards.some((g) => g.x === c && g.y === r + 1 && g.trapped > 0)) return true;
+        return false;
+      }
+
+      function dig(dx) {
+        if (!running) return;
+        const tx = player.x + dx;
+        const ty = player.y + 1;
+        if (tx >= 0 && tx < COLS && ty < ROWS && grid[ty][tx] === "#" && !solid(tx, player.y)) {
+          grid[ty][tx] = ".";
+          dug.push({ x: tx, y: ty, timer: 4.5 });
+          GameShell.tone(240, 0.07, "square", 0.03);
+        }
+      }
+
+      function loseLife() {
+        lives--;
+        GameShell.tone(150, 0.25, "sawtooth", 0.045);
+        updateHud();
+        if (lives <= 0) {
+          running = false;
+          ovTitle.textContent = "Caught!";
+          ovCopy.textContent = `Final score: ${score}`;
+          startBtn.textContent = "Play Again";
+          overlay.hidden = false;
+        } else {
+          loadLevel(levelIdx);
+        }
+      }
+
+      function stepPlayer() {
+        if (!support(player.x, player.y)) {
+          player.y++;
+          return;
+        }
+        let dx = 0, dy = 0;
+        if (keys.ArrowLeft || keys.a || keys.A) dx = -1;
+        else if (keys.ArrowRight || keys.d || keys.D) dx = 1;
+        else if (keys.ArrowUp || keys.w || keys.W) dy = -1;
+        else if (keys.ArrowDown || keys.s || keys.S) dy = 1;
+
+        if (dx !== 0 && !solid(player.x + dx, player.y)) {
+          player.x += dx;
+        } else if (dy === -1) {
+          const ch = grid[player.y][player.x];
+          if ((ch === "H" || (ch === "E" && escapeOpen)) && !solid(player.x, player.y - 1)) {
+            player.y--;
+          }
+        } else if (dy === 1 && !solid(player.x, player.y + 1)) {
+          player.y++;
+        }
+
+        if (grid[player.y][player.x] === "$") {
+          grid[player.y][player.x] = ".";
+          gotGold++;
+          score += 100;
+          GameShell.tone(740, 0.07, "sine", 0.04);
+          if (gotGold >= totalGold) escapeOpen = true;
+          updateHud();
+        }
+
+        if (escapeOpen && player.y === 0 && grid[0][player.x] === "E") {
+          score += 300;
+          GameShell.tone(820, 0.2, "triangle", 0.05);
+          if (levelIdx + 1 < LEVELS.length) {
+            levelIdx++;
+            loadLevel(levelIdx);
+          } else {
+            running = false;
+            updateHud();
+            ovTitle.textContent = "Heist Complete!";
+            ovCopy.textContent = `All stages cleared! Final score: ${score}`;
+            startBtn.textContent = "Play Again";
+            overlay.hidden = false;
+          }
+        }
+      }
+
+      function stepGuards() {
+        for (const g of guards) {
+          if (g.trapped > 0) continue;
+          const inDug = dug.some((d) => d.x === g.x && d.y === g.y);
+          if (inDug) {
+            g.trapped = 2.6;
+            score += 50;
+            updateHud();
+            continue;
+          }
+          if (!support(g.x, g.y)) {
+            g.y++;
+            continue;
+          }
+          const ch = grid[g.y][g.x];
+          if (player.y < g.y && (ch === "H" || (ch === "E" && escapeOpen)) && !solid(g.x, g.y - 1)) {
+            g.y--;
+          } else if (player.y > g.y && !solid(g.x, g.y + 1) && grid[g.y + 1][g.x] === "H") {
+            g.y++;
+          } else if (player.x < g.x && !solid(g.x - 1, g.y)) {
+            g.x--;
+          } else if (player.x > g.x && !solid(g.x + 1, g.y)) {
+            g.x++;
+          }
+        }
+      }
+
+      function update(dt) {
+        for (let i = dug.length - 1; i >= 0; i--) {
+          dug[i].timer -= dt;
+          if (dug[i].timer <= 0) {
+            const d = dug[i];
+            grid[d.y][d.x] = "#";
+            dug.splice(i, 1);
+            if (player.x === d.x && player.y === d.y) return loseLife();
+            for (const g of guards) {
+              if (g.x === d.x && g.y === d.y) {
+                g.x = 12; g.y = 2; g.trapped = 0;
+              }
+            }
+          }
+        }
+
+        for (const g of guards) {
+          if (g.trapped > 0) {
+            g.trapped -= dt;
+            if (g.trapped <= 0) g.y = Math.max(0, g.y - 1);
+          }
+        }
+
+        moveCd -= dt;
+        if (moveCd <= 0) {
+          stepPlayer();
+          moveCd = 0.115;
+        }
+        guardCd -= dt;
+        if (guardCd <= 0) {
+          stepGuards();
+          guardCd = 0.21;
+        }
+
+        if (guards.some((g) => g.trapped <= 0 && g.x === player.x && g.y === player.y)) {
+          loseLife();
+        }
+      }
+
+      function draw() {
+        ctx.fillStyle = "#1d1f1c";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const ch = grid[r][c];
+            const x = c * TILE, y = r * TILE;
+            if (ch === "#") {
+              ctx.fillStyle = "#b86b4b";
+              ctx.fillRect(x + 1, y + 1, TILE - 2, TILE - 2);
+            } else if (ch === "=") {
+              ctx.fillStyle = "#4e4d47";
+              ctx.fillRect(x, y, TILE, TILE);
+            } else if (ch === "H" || (ch === "E" && escapeOpen)) {
+              ctx.strokeStyle = ch === "E" ? "#7da698" : "#d8d4ca";
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(x + 5, y); ctx.lineTo(x + 5, y + TILE);
+              ctx.moveTo(x + TILE - 5, y); ctx.lineTo(x + TILE - 5, y + TILE);
+              ctx.moveTo(x + 5, y + 8); ctx.lineTo(x + TILE - 5, y + 8);
+              ctx.moveTo(x + 5, y + 18); ctx.lineTo(x + TILE - 5, y + 18);
+              ctx.stroke();
+            } else if (ch === "-") {
+              ctx.strokeStyle = "#d8d4ca";
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(x, y + 6); ctx.lineTo(x + TILE, y + 6);
+              ctx.stroke();
+            } else if (ch === "$") {
+              ctx.fillStyle = "#e8c468";
+              ctx.fillRect(x + 5, y + 8, 14, 12);
+            }
+          }
+        }
+
+        // Player
+        ctx.fillStyle = "#7da698";
+        ctx.beginPath();
+        ctx.arc(player.x * TILE + TILE / 2, player.y * TILE + TILE / 2, 9, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Guards
+        for (const g of guards) {
+          ctx.fillStyle = g.trapped > 0 ? "#8f8c83" : "#c9785a";
+          ctx.beginPath();
+          ctx.roundRect(g.x * TILE + 4, g.y * TILE + 4, TILE - 8, TILE - 8, 4);
+          ctx.fill();
+        }
+      }
+
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (running) update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener("keydown", (e) => {
+        keys[e.key] = true;
+        if (e.key === "z" || e.key === "Z" || e.key === "q" || e.key === "Q") dig(-1);
+        if (e.key === "x" || e.key === "X" || e.key === "e" || e.key === "E") dig(1);
+        if (!running && !overlay.hidden && e.key === " ") startGame();
+      });
+      window.addEventListener("keyup", (e) => { keys[e.key] = false; });
+      startBtn.addEventListener("click", startGame);
+      restartBtn.addEventListener("click", startGame);
+
+      loadLevel(0);
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

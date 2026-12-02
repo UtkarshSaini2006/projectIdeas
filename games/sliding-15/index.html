@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>15-Puzzle</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+  <style>
+    .board15 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      width: min(340px, 90vw);
+      aspect-ratio: 1;
+      padding: 10px;
+      background: #ded9cc;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+    }
+    .tile15 {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 1.35rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tile15.correct {
+      background: #e5eee9;
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .tile15.empty {
+      background: #cfc9bb;
+      border-color: transparent;
+      cursor: default;
+    }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">15-Puzzle</span>
+      <div class="hud-stats">
+        <span>Moves <strong id="moves">0</strong></span>
+        <span>Time <strong id="timer">0s</strong></span>
+        <span id="status">Arrange 1–15</span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">Shuffle</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <div id="board" class="board15"></div>
+    </div>
+
+    <div class="controls-hint">Click any tile adjacent to the gap or use Arrow Keys</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const boardEl = document.getElementById("board");
+      const movesEl = document.getElementById("moves");
+      const timerEl = document.getElementById("timer");
+      const statusEl = document.getElementById("status");
+      const restartBtn = document.getElementById("restartBtn");
+
+      let tiles = [], moves = 0, secs = 0, timerId = null, won = false;
+
+      function shuffle() {
+        tiles = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0];
+        let empty = 15, prev = -1;
+        for (let i = 0; i < 180; i++) {
+          const r = Math.floor(empty / 4), c = empty % 4;
+          const nbs = [];
+          if (r > 0) nbs.push(empty - 4);
+          if (r < 3) nbs.push(empty + 4);
+          if (c > 0) nbs.push(empty - 1);
+          if (c < 3) nbs.push(empty + 1);
+          const choices = nbs.filter((n) => n !== prev);
+          const pick = choices[Math.floor(Math.random() * choices.length)];
+          [tiles[empty], tiles[pick]] = [tiles[pick], tiles[empty]];
+          prev = empty;
+          empty = pick;
+        }
+        moves = 0;
+        secs = 0;
+        won = false;
+        clearInterval(timerId);
+        timerId = setInterval(() => { secs++; timerEl.textContent = secs + "s"; }, 1000);
+        timerEl.textContent = "0s";
+        statusEl.textContent = "Arrange 1–15";
+        render();
+      }
+
+      function tryMove(idx) {
+        if (won) return;
+        const empty = tiles.indexOf(0);
+        const r1 = Math.floor(idx / 4), c1 = idx % 4;
+        const r2 = Math.floor(empty / 4), c2 = empty % 4;
+        if (Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) return;
+        [tiles[idx], tiles[empty]] = [tiles[empty], tiles[idx]];
+        moves++;
+        GameShell.tone(480, 0.03, "sine", 0.02);
+        if (tiles.slice(0, 15).every((v, i) => v === i + 1)) {
+          won = true;
+          clearInterval(timerId);
+          statusEl.textContent = "Solved!";
+          GameShell.tone(740, 0.2, "triangle", 0.05);
+        }
+        render();
+      }
+
+      function render() {
+        movesEl.textContent = moves;
+        boardEl.innerHTML = "";
+        tiles.forEach((v, i) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "tile15";
+          if (v === 0) {
+            btn.classList.add("empty");
+          } else {
+            btn.textContent = String(v);
+            if (v === i + 1) btn.classList.add("correct");
+            btn.addEventListener("click", () => tryMove(i));
+          }
+          boardEl.appendChild(btn);
+        });
+      }
+
+      window.addEventListener("keydown", (e) => {
+        const empty = tiles.indexOf(0);
+        const r = Math.floor(empty / 4), c = empty % 4;
+        if (e.key === "ArrowUp" && r < 3) tryMove(empty + 4);
+        else if (e.key === "ArrowDown" && r > 0) tryMove(empty - 4);
+        else if (e.key === "ArrowLeft" && c < 3) tryMove(empty + 1);
+        else if (e.key === "ArrowRight" && c > 0) tryMove(empty - 1);
+      });
+
+      restartBtn.addEventListener("click", shuffle);
+      shuffle();
+    })();
+  </script>
+</body>
+</html>

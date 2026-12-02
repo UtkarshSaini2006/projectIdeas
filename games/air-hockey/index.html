@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Air Hockey</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Air Hockey</span>
+      <div class="hud-stats">
+        <span>You <strong id="p1">0</strong></span>
+        <span>AI <strong id="p2">0</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">Reset</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="600" height="360"></canvas>
+      <div id="overlay" class="overlay">
+        <h2 id="ovTitle">Air Hockey</h2>
+        <p id="ovCopy">Slide your striker across your half of the rink to slam the puck into the opponent's goal. First to 7 wins.</p>
+        <button id="startBtn" class="btn btn-primary" type="button">Face Off</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">Move Mouse / Finger across left half of the table to strike</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const p1El = document.getElementById("p1");
+      const p2El = document.getElementById("p2");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      const GOAL_H = 120;
+      const GOAL_TOP = (canvas.height - GOAL_H) / 2;
+      const GOAL_BOT = GOAL_TOP + GOAL_H;
+
+      let p1, p2, puck, s1 = 0, s2 = 0, running = false;
+
+      function resetRound(serveDir = 1) {
+        p1 = { x: 110, y: canvas.height / 2, vx: 0, vy: 0, r: 22 };
+        p2 = { x: canvas.width - 110, y: canvas.height / 2, vx: 0, vy: 0, r: 22 };
+        puck = { x: canvas.width / 2 + serveDir * 35, y: canvas.height / 2, vx: 0, vy: 0, r: 14 };
+      }
+
+      function startGame() {
+        s1 = 0; s2 = 0;
+        resetRound(1);
+        updateHud();
+        overlay.hidden = true;
+        running = true;
+      }
+
+      function updateHud() {
+        p1El.textContent = s1;
+        p2El.textContent = s2;
+      }
+
+      function collideMallet(m) {
+        const dx = puck.x - m.x, dy = puck.y - m.y;
+        const dist = Math.hypot(dx, dy);
+        const minD = puck.r + m.r;
+        if (dist < minD && dist > 0.001) {
+          const nx = dx / dist, ny = dy / dist;
+          puck.x = m.x + nx * minD;
+          puck.y = m.y + ny * minD;
+          const relVx = puck.vx - m.vx, relVy = puck.vy - m.vy;
+          const sep = relVx * nx + relVy * ny;
+          if (sep < 0) {
+            puck.vx -= 1.85 * sep * nx;
+            puck.vy -= 1.85 * sep * ny;
+          }
+          puck.vx += m.vx * 0.45;
+          puck.vy += m.vy * 0.45;
+          const spd = Math.hypot(puck.vx, puck.vy);
+          if (spd > 680) { puck.vx = (puck.vx / spd) * 680; puck.vy = (puck.vy / spd) * 680; }
+          GameShell.tone(540, 0.04, "triangle", 0.03);
+        }
+      }
+
+      function update(dt) {
+        // AI striker
+        const targetX = puck.x > canvas.width / 2 ? Math.min(canvas.width - 44, puck.x + 12) : canvas.width - 78;
+        const targetY = puck.x > canvas.width / 2 ? puck.y : canvas.height / 2 + (puck.y - canvas.height / 2) * 0.45;
+        const prevX = p2.x, prevY = p2.y;
+        const dx = targetX - p2.x, dy = targetY - p2.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const aiSpd = Math.min(d / dt, 260);
+        p2.x = Math.max(canvas.width / 2 + p2.r + 4, Math.min(canvas.width - p2.r - 8, p2.x + (dx / d) * aiSpd * dt));
+        p2.y = Math.max(p2.r + 8, Math.min(canvas.height - p2.r - 8, p2.y + (dy / d) * aiSpd * dt));
+        p2.vx = (p2.x - prevX) / dt;
+        p2.vy = (p2.y - prevY) / dt;
+
+        puck.x += puck.vx * dt;
+        puck.y += puck.vy * dt;
+        puck.vx *= Math.pow(0.86, dt);
+        puck.vy *= Math.pow(0.86, dt);
+
+        if (puck.y - puck.r < 8) { puck.y = 8 + puck.r; puck.vy = Math.abs(puck.vy); GameShell.tone(320, 0.025, "sine", 0.02); }
+        if (puck.y + puck.r > canvas.height - 8) { puck.y = canvas.height - 8 - puck.r; puck.vy = -Math.abs(puck.vy); GameShell.tone(320, 0.025, "sine", 0.02); }
+
+        const inGoalY = puck.y > GOAL_TOP && puck.y < GOAL_BOT;
+        if (puck.x - puck.r < 8) {
+          if (inGoalY) {
+            s2++; GameShell.tone(200, 0.2, "sawtooth", 0.04); updateHud(); resetRound(-1);
+          } else {
+            puck.x = 8 + puck.r; puck.vx = Math.abs(puck.vx);
+          }
+        }
+        if (puck.x + puck.r > canvas.width - 8) {
+          if (inGoalY) {
+            s1++; GameShell.tone(720, 0.2, "triangle", 0.05); updateHud(); resetRound(1);
+          } else {
+            puck.x = canvas.width - 8 - puck.r; puck.vx = -Math.abs(puck.vx);
+          }
+        }
+
+        collideMallet(p1);
+        collideMallet(p2);
+
+        if (s1 >= 7 || s2 >= 7) {
+          running = false;
+          ovTitle.textContent = s1 >= 7 ? "You Win!" : "AI Wins!";
+          ovCopy.textContent = `Final score: ${s1} – ${s2}`;
+          startBtn.textContent = "Play Again";
+          overlay.hidden = false;
+        }
+      }
+
+      function draw() {
+        ctx.fillStyle = "#fcfbf8";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Table border & rink lines
+        ctx.strokeStyle = "#3a5a6b";
+        ctx.lineWidth = 6;
+        ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+
+        ctx.strokeStyle = "rgba(184,107,75,0.45)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(canvas.width / 2, 6); ctx.lineTo(canvas.width / 2, canvas.height - 6);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(canvas.width / 2, canvas.height / 2, 48, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Goals
+        ctx.fillStyle = "#232421";
+        ctx.fillRect(0, GOAL_TOP, 8, GOAL_H);
+        ctx.fillRect(canvas.width - 8, GOAL_TOP, 8, GOAL_H);
+
+        if (p1 && p2 && puck) {
+          ctx.fillStyle = "#2d5a4c";
+          ctx.beginPath(); ctx.arc(p1.x, p1.y, p1.r, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#b86b4b";
+          ctx.beginPath(); ctx.arc(p2.x, p2.y, p2.r, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#232421";
+          ctx.beginPath(); ctx.arc(puck.x, puck.y, puck.r, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (running) update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      canvas.addEventListener("pointermove", (e) => {
+        if (!running) return;
+        const rect = canvas.getBoundingClientRect();
+        const tx = ((e.clientX - rect.left) / rect.width) * canvas.width;
+        const ty = ((e.clientY - rect.top) / rect.height) * canvas.height;
+        const nx = Math.max(p1.r + 8, Math.min(canvas.width / 2 - p1.r - 4, tx));
+        const ny = Math.max(p1.r + 8, Math.min(canvas.height - p1.r - 8, ty));
+        p1.vx = (nx - p1.x) * 20;
+        p1.vy = (ny - p1.y) * 20;
+        p1.x = nx; p1.y = ny;
+      });
+      startBtn.addEventListener("click", startGame);
+      restartBtn.addEventListener("click", startGame);
+
+      resetRound(1);
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Checkers</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+  <style>
+    .board {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      width: min(384px, 92vw);
+      aspect-ratio: 1;
+      border: 2px solid var(--ink);
+    }
+    .sq { display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative; }
+    .sq.light { background: #f2efe7; }
+    .sq.dark { background: #c5bdb0; }
+    .sq.sel { background: #9dbcae; }
+    .sq.hint::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: rgba(45,90,76,0.55); }
+    .piece {
+      width: 72%; height: 72%; border-radius: 50%; border: 2px solid var(--ink);
+      display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.85rem;
+    }
+    .piece.r { background: #b86b4b; color: #fcfbf8; }
+    .piece.b { background: #232421; color: #fcfbf8; }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Checkers</span>
+      <div class="hud-stats">
+        <span id="status">Red to move</span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">New Game</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <div id="board" class="board"></div>
+    </div>
+
+    <div class="controls-hint">Captures are mandatory · Reach the far row to crown a King</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const boardEl = document.getElementById("board");
+      const statusEl = document.getElementById("status");
+      const restartBtn = document.getElementById("restartBtn");
+
+      let grid, turn, selected, legalMoves, gameOver;
+
+      function init() {
+        grid = Array.from({ length: 8 }, () => Array(8).fill(null));
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if ((r + c) % 2 === 1) {
+              if (r < 3) grid[r][c] = { col: "b", king: false };
+              else if (r > 4) grid[r][c] = { col: "r", king: false };
+            }
+          }
+        }
+        turn = "r";
+        selected = null;
+        gameOver = false;
+        legalMoves = getAllMoves("r");
+        statusEl.textContent = "Your turn (Red)";
+        render();
+      }
+
+      function pieceMoves(b, r, c) {
+        const p = b[r][c];
+        if (!p) return [];
+        const dirs = p.king ? [-1, 1] : (p.col === "r" ? [-1] : [1]);
+        const caps = [], steps = [];
+        for (const dr of dirs) {
+          for (const dc of [-1, 1]) {
+            const nr = r + dr, nc = c + dc;
+            if (nr < 0 || nr >= 8 || nc < 0 || nc >= 8) continue;
+            if (!b[nr][nc]) steps.push({ r1: r, c1: c, r2: nr, c2: nc, cap: null });
+            else if (b[nr][nc].col !== p.col) {
+              const jr = nr + dr, jc = nc + dc;
+              if (jr >= 0 && jr < 8 && jc >= 0 && jc < 8 && !b[jr][jc]) {
+                caps.push({ r1: r, c1: c, r2: jr, c2: jc, cap: [nr, nc] });
+              }
+            }
+          }
+        }
+        return { caps, steps };
+      }
+
+      function getAllMoves(col) {
+        let caps = [], steps = [];
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if (grid[r][c]?.col === col) {
+              const m = pieceMoves(grid, r, c);
+              caps.push(...m.caps);
+              steps.push(...m.steps);
+            }
+          }
+        }
+        return caps.length ? caps : steps;
+      }
+
+      function applyMove(m) {
+        const p = grid[m.r1][m.c1];
+        grid[m.r2][m.c2] = p;
+        grid[m.r1][m.c1] = null;
+        if (m.cap) grid[m.cap[0]][m.cap[1]] = null;
+        let crowned = false;
+        if (!p.king && ((p.col === "r" && m.r2 === 0) || (p.col === "b" && m.r2 === 7))) {
+          p.king = true;
+          crowned = true;
+        }
+        GameShell.tone(m.cap ? 620 : 440, 0.04, "sine", 0.03);
+
+        // Multi-jump check
+        if (m.cap && !crowned) {
+          const nextCaps = pieceMoves(grid, m.r2, m.c2).caps;
+          if (nextCaps.length) {
+            selected = [m.r2, m.c2];
+            legalMoves = nextCaps;
+            render();
+            if (turn === "b") setTimeout(() => applyMove(nextCaps[0]), 220);
+            return;
+          }
+        }
+
+        turn = turn === "r" ? "b" : "r";
+        selected = null;
+        legalMoves = getAllMoves(turn);
+        if (legalMoves.length === 0) {
+          gameOver = true;
+          statusEl.textContent = turn === "b" ? "You Win!" : "AI Wins!";
+          GameShell.tone(720, 0.2, "triangle", 0.05);
+          render();
+          return;
+        }
+        statusEl.textContent = turn === "r" ? "Your turn (Red)" : "AI thinking...";
+        render();
+
+        if (turn === "b") {
+          setTimeout(() => {
+            const pick = legalMoves[Math.floor(Math.random() * legalMoves.length)];
+            applyMove(pick);
+          }, 260);
+        }
+      }
+
+      function render() {
+        boardEl.innerHTML = "";
+        const hints = selected ? legalMoves.filter((m) => m.r1 === selected[0] && m.c1 === selected[1]) : [];
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const sq = document.createElement("div");
+            sq.className = "sq " + ((r + c) % 2 === 0 ? "light" : "dark");
+            if (selected && selected[0] === r && selected[1] === c) sq.classList.add("sel");
+            const mv = hints.find((m) => m.r2 === r && m.c2 === c);
+            if (mv) sq.classList.add("hint");
+
+            const p = grid[r][c];
+            if (p) {
+              const el = document.createElement("div");
+              el.className = `piece ${p.col}`;
+              if (p.king) el.textContent = "K";
+              sq.appendChild(el);
+            }
+            sq.addEventListener("click", () => {
+              if (gameOver || turn !== "r") return;
+              if (mv) return applyMove(mv);
+              if (grid[r][c]?.col === "r" && legalMoves.some((m) => m.r1 === r && m.c1 === c)) {
+                selected = [r, c];
+              } else {
+                selected = null;
+              }
+              render();
+            });
+            boardEl.appendChild(sq);
+          }
+        }
+      }
+
+      restartBtn.addEventListener("click", init);
+      init();
+    })();
+  </script>
+</body>
+</html>

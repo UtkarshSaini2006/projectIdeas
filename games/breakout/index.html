@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Breakout</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Breakout</span>
+      <div class="hud-stats">
+        <span>Score <strong id="score">0</strong></span>
+        <span>Best <strong id="best">0</strong></span>
+        <span>Lives <strong id="lives">3</strong></span>
+        <span>Level <strong id="level">1</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">Restart</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="560" height="420"></canvas>
+      <div id="overlay" class="overlay">
+        <h2 id="ovTitle">Breakout</h2>
+        <p id="ovCopy">Deflect the ball to shatter every brick row. Catch falling power-ups for wide paddles and multi-ball.</p>
+        <button id="startBtn" class="btn btn-primary" type="button">Start Game</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">Mouse or Left / Right / A / D to steer paddle · Space to launch</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score");
+      const bestEl = document.getElementById("best");
+      const livesEl = document.getElementById("lives");
+      const levelEl = document.getElementById("level");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      let score = 0;
+      let best = GameShell.loadBest("breakout", 0);
+      let lives = 3;
+      let level = 1;
+      let running = false;
+
+      const paddle = { x: 230, y: 390, w: 96, h: 12, wideTimer: 0 };
+      let balls = [];
+      let bricks = [];
+      let drops = [];
+      const keys = {};
+
+      function buildBricks() {
+        bricks = [];
+        const rows = 5;
+        const cols = 10;
+        const colors = ["#b86b4b", "#c59646", "#2d5a4c", "#3a5a6b", "#7a8c76"];
+        const pts = [50, 40, 30, 20, 10];
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            bricks.push({
+              x: 24 + c * 51.6,
+              y: 44 + r * 22,
+              w: 47,
+              h: 16,
+              color: colors[r],
+              pts: pts[r],
+              hp: r === 0 && level > 1 ? 2 : 1,
+            });
+          }
+        }
+      }
+
+      function resetBall() {
+        paddle.w = 96;
+        paddle.wideTimer = 0;
+        balls = [{
+          x: paddle.x + paddle.w / 2,
+          y: paddle.y - 8,
+          vx: 190 * (Math.random() < 0.5 ? 1 : -1),
+          vy: -(250 + level * 20),
+          r: 7,
+          stuck: true,
+        }];
+        drops = [];
+      }
+
+      function startGame() {
+        score = 0;
+        lives = 3;
+        level = 1;
+        buildBricks();
+        resetBall();
+        updateHud();
+        overlay.hidden = true;
+        running = true;
+      }
+
+      function updateHud() {
+        scoreEl.textContent = score;
+        if (score > best) {
+          best = score;
+          GameShell.saveBest("breakout", best);
+        }
+        bestEl.textContent = best;
+        livesEl.textContent = lives;
+        levelEl.textContent = level;
+      }
+
+      function update(dt) {
+        if (keys.ArrowLeft || keys.a || keys.A) paddle.x -= 400 * dt;
+        if (keys.ArrowRight || keys.d || keys.D) paddle.x += 400 * dt;
+        paddle.x = Math.max(8, Math.min(canvas.width - paddle.w - 8, paddle.x));
+
+        if (paddle.wideTimer > 0) {
+          paddle.wideTimer -= dt;
+          if (paddle.wideTimer <= 0) paddle.w = 96;
+        }
+
+        for (let i = drops.length - 1; i >= 0; i--) {
+          const d = drops[i];
+          d.y += 130 * dt;
+          if (d.x + 12 > paddle.x && d.x - 12 < paddle.x + paddle.w && d.y + 8 > paddle.y && d.y - 8 < paddle.y + paddle.h) {
+            if (d.type === "wide") {
+              paddle.w = 142;
+              paddle.wideTimer = 10;
+            } else if (d.type === "multi" && balls.length < 4) {
+              const b0 = balls[0] || { x: paddle.x + paddle.w / 2, y: paddle.y - 10, vy: -250 };
+              balls.push({ x: b0.x, y: b0.y, vx: -170, vy: -260, r: 7, stuck: false });
+              balls.push({ x: b0.x, y: b0.y, vx: 170, vy: -260, r: 7, stuck: false });
+            }
+            GameShell.tone(680, 0.08, "sine", 0.04);
+            drops.splice(i, 1);
+          } else if (d.y > canvas.height + 20) {
+            drops.splice(i, 1);
+          }
+        }
+
+        for (let i = balls.length - 1; i >= 0; i--) {
+          const b = balls[i];
+          if (b.stuck) {
+            b.x = paddle.x + paddle.w / 2;
+            b.y = paddle.y - b.r - 1;
+            continue;
+          }
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+
+          if (b.x - b.r < 0) { b.x = b.r; b.vx = Math.abs(b.vx); GameShell.tone(360, 0.03, "sine", 0.02); }
+          if (b.x + b.r > canvas.width) { b.x = canvas.width - b.r; b.vx = -Math.abs(b.vx); GameShell.tone(360, 0.03, "sine", 0.02); }
+          if (b.y - b.r < 0) { b.y = b.r; b.vy = Math.abs(b.vy); GameShell.tone(360, 0.03, "sine", 0.02); }
+
+          // Paddle bounce
+          if (b.vy > 0 && b.y + b.r >= paddle.y && b.y - b.r <= paddle.y + paddle.h && b.x >= paddle.x - 4 && b.x <= paddle.x + paddle.w + 4) {
+            const hit = (b.x - (paddle.x + paddle.w / 2)) / (paddle.w / 2);
+            const speed = Math.hypot(b.vx, b.vy);
+            const angle = hit * 1.1;
+            b.vx = Math.sin(angle) * speed;
+            b.vy = -Math.cos(angle) * speed;
+            b.y = paddle.y - b.r;
+            GameShell.tone(440, 0.04, "triangle", 0.03);
+          }
+
+          // Brick bounce
+          for (let j = bricks.length - 1; j >= 0; j--) {
+            const br = bricks[j];
+            if (b.x + b.r > br.x && b.x - b.r < br.x + br.w && b.y + b.r > br.y && b.y - b.r < br.y + br.h) {
+              const overlapX = Math.min(b.x + b.r - br.x, br.x + br.w - (b.x - b.r));
+              const overlapY = Math.min(b.y + b.r - br.y, br.y + br.h - (b.y - b.r));
+              if (overlapX < overlapY) b.vx *= -1;
+              else b.vy *= -1;
+              br.hp--;
+              if (br.hp <= 0) {
+                score += br.pts;
+                if (Math.random() < 0.16) {
+                  drops.push({ x: br.x + br.w / 2, y: br.y + 8, type: Math.random() < 0.5 ? "wide" : "multi" });
+                }
+                bricks.splice(j, 1);
+                updateHud();
+              }
+              GameShell.tone(540 + (bricks.length % 6) * 40, 0.04, "sine", 0.03);
+              break;
+            }
+          }
+
+          if (b.y - b.r > canvas.height) {
+            balls.splice(i, 1);
+          }
+        }
+
+        if (balls.length === 0) {
+          lives--;
+          GameShell.tone(160, 0.25, "sawtooth", 0.04);
+          updateHud();
+          if (lives <= 0) {
+            running = false;
+            ovTitle.textContent = "Game Over";
+            ovCopy.textContent = `Final score: ${score} (Level ${level})`;
+            startBtn.textContent = "Play Again";
+            overlay.hidden = false;
+          } else {
+            resetBall();
+          }
+        }
+
+        if (bricks.length === 0) {
+          level++;
+          GameShell.tone(720, 0.2, "triangle", 0.05);
+          buildBricks();
+          resetBall();
+          updateHud();
+        }
+      }
+
+      function draw() {
+        ctx.fillStyle = "#fcfbf8";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        for (const br of bricks) {
+          ctx.fillStyle = br.color;
+          ctx.globalAlpha = br.hp === 2 ? 1 : 0.88;
+          ctx.beginPath();
+          ctx.roundRect(br.x, br.y, br.w, br.h, 3);
+          ctx.fill();
+          if (br.hp === 2) {
+            ctx.strokeStyle = "#232421";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+        }
+        ctx.globalAlpha = 1;
+
+        for (const d of drops) {
+          ctx.fillStyle = d.type === "wide" ? "#2d5a4c" : "#c59646";
+          ctx.beginPath();
+          ctx.roundRect(d.x - 14, d.y - 7, 28, 14, 7);
+          ctx.fill();
+          ctx.fillStyle = "#fcfbf8";
+          ctx.font = "bold 9px Inter, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(d.type === "wide" ? "WIDE" : "x3", d.x, d.y + 3);
+        }
+
+        ctx.fillStyle = "#2d5a4c";
+        ctx.beginPath();
+        ctx.roundRect(paddle.x, paddle.y, paddle.w, paddle.h, 6);
+        ctx.fill();
+
+        ctx.fillStyle = "#232421";
+        for (const b of balls) {
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (running) update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      function releaseBalls() {
+        for (const b of balls) b.stuck = false;
+      }
+
+      window.addEventListener("keydown", (e) => {
+        keys[e.key] = true;
+        if (e.key === " ") releaseBalls();
+      });
+      window.addEventListener("keyup", (e) => { keys[e.key] = false; });
+      canvas.addEventListener("pointermove", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+        paddle.x = Math.max(8, Math.min(canvas.width - paddle.w - 8, x - paddle.w / 2));
+      });
+      canvas.addEventListener("pointerdown", releaseBalls);
+      startBtn.addEventListener("click", startGame);
+      restartBtn.addEventListener("click", startGame);
+
+      buildBricks();
+      resetBall();
+      updateHud();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

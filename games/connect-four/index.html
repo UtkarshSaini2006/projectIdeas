@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Connect Four</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Connect Four</span>
+      <div class="hud-stats">
+        <span id="status">Your turn (Sage)</span>
+      </div>
+      <div class="hud-actions">
+        <select id="modeSel" class="hud-select" aria-label="Mode">
+          <option value="ai">vs AI</option>
+          <option value="2p">2 Players</option>
+        </select>
+        <button id="restartBtn" class="btn btn-primary" type="button">New Game</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="448" height="384"></canvas>
+    </div>
+
+    <div class="controls-hint">Click any column (or press keys 1–7) to drop a disc</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const statusEl = document.getElementById("status");
+      const modeSel = document.getElementById("modeSel");
+      const restartBtn = document.getElementById("restartBtn");
+
+      const COLS = 7, ROWS = 6, CELL = 64;
+      let board, turn, hoverCol = 3, winLine = null, ended = false;
+
+      function init() {
+        board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+        turn = 1;
+        winLine = null;
+        ended = false;
+        statusEl.textContent = modeSel.value === "ai" ? "Your turn (Sage)" : "Sage's turn";
+        draw();
+      }
+
+      function dropRow(b, c) {
+        for (let r = ROWS - 1; r >= 0; r--) if (b[r][c] === 0) return r;
+        return -1;
+      }
+
+      function checkWin(b, p) {
+        const dirs = [[0,1],[1,0],[1,1],[1,-1]];
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            if (b[r][c] !== p) continue;
+            for (const [dr, dc] of dirs) {
+              const cells = [[r, c]];
+              for (let k = 1; k < 4; k++) {
+                const nr = r + dr * k, nc = c + dc * k;
+                if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && b[nr][nc] === p) cells.push([nr, nc]);
+                else break;
+              }
+              if (cells.length === 4) return cells;
+            }
+          }
+        }
+        return null;
+      }
+
+      function scoreBoard(b) {
+        let s = 0;
+        for (let r = 0; r < ROWS; r++) if (b[r][3] === 2) s += 4;
+        const evalWin = (arr) => {
+          const c2 = arr.filter((x) => x === 2).length;
+          const c1 = arr.filter((x) => x === 1).length;
+          const c0 = arr.filter((x) => x === 0).length;
+          if (c2 === 4) return 1000;
+          if (c1 === 4) return -1000;
+          if (c2 === 3 && c0 === 1) return 12;
+          if (c1 === 3 && c0 === 1) return -14;
+          if (c2 === 2 && c0 === 2) return 3;
+          return 0;
+        };
+        for (let r = 0; r < ROWS; r++) for (let c = 0; c <= COLS - 4; c++) s += evalWin([b[r][c], b[r][c+1], b[r][c+2], b[r][c+3]]);
+        for (let c = 0; c < COLS; c++) for (let r = 0; r <= ROWS - 4; r++) s += evalWin([b[r][c], b[r+1][c], b[r+2][c], b[r+3][c]]);
+        for (let r = 0; r <= ROWS - 4; r++) for (let c = 0; c <= COLS - 4; c++) {
+          s += evalWin([b[r][c], b[r+1][c+1], b[r+2][c+2], b[r+3][c+3]]);
+          s += evalWin([b[r+3][c], b[r+2][c+1], b[r+1][c+2], b[r][c+3]]);
+        }
+        return s;
+      }
+
+      function minimax(b, depth, alpha, beta, maxing) {
+        if (checkWin(b, 2)) return { score: 10000 + depth };
+        if (checkWin(b, 1)) return { score: -10000 - depth };
+        const valid = [3,2,4,1,5,0,6].filter((c) => dropRow(b, c) >= 0);
+        if (depth === 0 || valid.length === 0) return { score: scoreBoard(b) };
+        let bestCol = valid[0];
+        if (maxing) {
+          let v = -Infinity;
+          for (const c of valid) {
+            const r = dropRow(b, c);
+            b[r][c] = 2;
+            const sc = minimax(b, depth - 1, alpha, beta, false).score;
+            b[r][c] = 0;
+            if (sc > v) { v = sc; bestCol = c; }
+            alpha = Math.max(alpha, v);
+            if (alpha >= beta) break;
+          }
+          return { score: v, col: bestCol };
+        } else {
+          let v = Infinity;
+          for (const c of valid) {
+            const r = dropRow(b, c);
+            b[r][c] = 1;
+            const sc = minimax(b, depth - 1, alpha, beta, true).score;
+            b[r][c] = 0;
+            if (sc < v) { v = sc; bestCol = c; }
+            beta = Math.min(beta, v);
+            if (alpha >= beta) break;
+          }
+          return { score: v, col: bestCol };
+        }
+      }
+
+      function playCol(c) {
+        if (ended) return;
+        const r = dropRow(board, c);
+        if (r < 0) return;
+        board[r][c] = turn;
+        GameShell.tone(turn === 1 ? 460 : 380, 0.05, "sine", 0.03);
+
+        const win = checkWin(board, turn);
+        if (win) {
+          winLine = win;
+          ended = true;
+          statusEl.textContent = turn === 1 ? "Sage Wins!" : (modeSel.value === "ai" ? "AI (Terracotta) Wins!" : "Terracotta Wins!");
+          GameShell.tone(720, 0.2, "triangle", 0.05);
+          draw();
+          return;
+        }
+        if (board[0].every((v) => v !== 0)) {
+          ended = true;
+          statusEl.textContent = "Draw!";
+          draw();
+          return;
+        }
+
+        turn = turn === 1 ? 2 : 1;
+        statusEl.textContent = turn === 1
+          ? (modeSel.value === "ai" ? "Your turn (Sage)" : "Sage's turn")
+          : (modeSel.value === "ai" ? "AI thinking..." : "Terracotta's turn");
+        draw();
+
+        if (modeSel.value === "ai" && turn === 2) {
+          setTimeout(() => {
+            const res = minimax(board, 4, -Infinity, Infinity, true);
+            if (res.col !== undefined) playCol(res.col);
+          }, 180);
+        }
+      }
+
+      function draw() {
+        ctx.fillStyle = "#3a5a6b";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const cx = c * CELL + CELL / 2;
+            const cy = r * CELL + CELL / 2;
+            const v = board[r][c];
+            ctx.fillStyle = v === 1 ? "#7da698" : v === 2 ? "#b86b4b" : "#f6f4ef";
+            ctx.beginPath();
+            ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+            ctx.fill();
+            if (c === hoverCol && v === 0 && !ended) {
+              ctx.strokeStyle = "rgba(252,251,248,0.45)";
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+          }
+        }
+
+        if (winLine) {
+          ctx.strokeStyle = "#fcfbf8";
+          ctx.lineWidth = 4;
+          for (const [r, c] of winLine) {
+            ctx.beginPath();
+            ctx.arc(c * CELL + CELL / 2, r * CELL + CELL / 2, 24, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+      }
+
+      canvas.addEventListener("pointermove", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+        hoverCol = Math.max(0, Math.min(COLS - 1, Math.floor(x / CELL)));
+        draw();
+      });
+      canvas.addEventListener("pointerdown", (e) => {
+        if (modeSel.value === "ai" && turn === 2) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+        playCol(Math.max(0, Math.min(COLS - 1, Math.floor(x / CELL))));
+      });
+      window.addEventListener("keydown", (e) => {
+        if (modeSel.value === "ai" && turn === 2) return;
+        if (e.key >= "1" && e.key <= "7") playCol(Number(e.key) - 1);
+      });
+      modeSel.addEventListener("change", init);
+      restartBtn.addEventListener("click", init);
+      init();
+    })();
+  </script>
+</body>
+</html>

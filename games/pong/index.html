@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pong</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Pong</span>
+      <div class="hud-stats">
+        <span>You <strong id="p1">0</strong></span>
+        <span>Opponent <strong id="p2">0</strong></span>
+      </div>
+      <div class="hud-actions">
+        <select id="modeSel" class="hud-select" aria-label="Mode">
+          <option value="ai">vs AI</option>
+          <option value="2p">2 Players</option>
+        </select>
+        <button id="restartBtn" class="btn btn-primary" type="button">Reset</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="600" height="380"></canvas>
+      <div id="overlay" class="overlay dark">
+        <h2 id="ovTitle">Pong</h2>
+        <p id="ovCopy">Classic arcade paddle duel. First player to 7 points wins the match.</p>
+        <button id="startBtn" class="btn btn-primary" type="button">Start Match</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">W / S (or Mouse) for left paddle · Up / Down for right paddle (in 2P mode)</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const p1El = document.getElementById("p1");
+      const p2El = document.getElementById("p2");
+      const modeSel = document.getElementById("modeSel");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      const PW = 12, PH = 78;
+      let p1 = { y: 151, score: 0 }, p2 = { y: 151, score: 0 };
+      let ball = { x: 300, y: 190, vx: 260, vy: 120, r: 8 };
+      let running = false;
+      const keys = {};
+
+      function resetBall(dir = 1) {
+        ball.x = canvas.width / 2;
+        ball.y = canvas.height / 2;
+        const ang = (Math.random() - 0.5) * 0.9;
+        ball.vx = Math.cos(ang) * 290 * dir;
+        ball.vy = Math.sin(ang) * 290;
+      }
+
+      function startMatch() {
+        p1 = { y: 151, score: 0 };
+        p2 = { y: 151, score: 0 };
+        resetBall(Math.random() < 0.5 ? 1 : -1);
+        updateHud();
+        overlay.hidden = true;
+        running = true;
+      }
+
+      function updateHud() {
+        p1El.textContent = p1.score;
+        p2El.textContent = p2.score;
+      }
+
+      function update(dt) {
+        if (keys.w || keys.W || (modeSel.value === "ai" && keys.ArrowUp)) p1.y -= 340 * dt;
+        if (keys.s || keys.S || (modeSel.value === "ai" && keys.ArrowDown)) p1.y += 340 * dt;
+        p1.y = Math.max(8, Math.min(canvas.height - PH - 8, p1.y));
+
+        if (modeSel.value === "2p") {
+          if (keys.ArrowUp) p2.y -= 340 * dt;
+          if (keys.ArrowDown) p2.y += 340 * dt;
+        } else {
+          const target = ball.y - PH / 2;
+          const diff = target - p2.y;
+          p2.y += Math.sign(diff) * Math.min(Math.abs(diff), 255 * dt);
+        }
+        p2.y = Math.max(8, Math.min(canvas.height - PH - 8, p2.y));
+
+        ball.x += ball.vx * dt;
+        ball.y += ball.vy * dt;
+
+        if (ball.y - ball.r < 0) { ball.y = ball.r; ball.vy = Math.abs(ball.vy); GameShell.tone(360, 0.03, "sine", 0.02); }
+        if (ball.y + ball.r > canvas.height) { ball.y = canvas.height - ball.r; ball.vy = -Math.abs(ball.vy); GameShell.tone(360, 0.03, "sine", 0.02); }
+
+        // Left paddle
+        if (ball.vx < 0 && ball.x - ball.r <= 24 + PW && ball.x >= 20 && ball.y >= p1.y - 4 && ball.y <= p1.y + PH + 4) {
+          const hit = (ball.y - (p1.y + PH / 2)) / (PH / 2);
+          const spd = Math.min(540, Math.hypot(ball.vx, ball.vy) * 1.05);
+          const ang = hit * 0.95;
+          ball.vx = Math.cos(ang) * spd;
+          ball.vy = Math.sin(ang) * spd;
+          ball.x = 24 + PW + ball.r;
+          GameShell.tone(520, 0.04, "triangle", 0.03);
+        }
+
+        // Right paddle
+        const rx = canvas.width - 24 - PW;
+        if (ball.vx > 0 && ball.x + ball.r >= rx && ball.x <= rx + PW + 4 && ball.y >= p2.y - 4 && ball.y <= p2.y + PH + 4) {
+          const hit = (ball.y - (p2.y + PH / 2)) / (PH / 2);
+          const spd = Math.min(540, Math.hypot(ball.vx, ball.vy) * 1.05);
+          const ang = hit * 0.95;
+          ball.vx = -Math.cos(ang) * spd;
+          ball.vy = Math.sin(ang) * spd;
+          ball.x = rx - ball.r;
+          GameShell.tone(440, 0.04, "triangle", 0.03);
+        }
+
+        if (ball.x < -20) { p2.score++; GameShell.tone(220, 0.14, "sawtooth", 0.03); updateHud(); resetBall(1); }
+        if (ball.x > canvas.width + 20) { p1.score++; GameShell.tone(660, 0.14, "triangle", 0.04); updateHud(); resetBall(-1); }
+
+        if (p1.score >= 7 || p2.score >= 7) {
+          running = false;
+          ovTitle.textContent = p1.score >= 7 ? "Left Wins!" : "Right Wins!";
+          ovCopy.textContent = `Final score: ${p1.score} – ${p2.score}`;
+          startBtn.textContent = "Rematch";
+          overlay.hidden = false;
+        }
+      }
+
+      function draw() {
+        ctx.fillStyle = "#1b1d1a";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.strokeStyle = "rgba(232,230,223,0.28)";
+        ctx.setLineDash([8, 8]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(canvas.width / 2, 0);
+        ctx.lineTo(canvas.width / 2, canvas.height);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "#fcfbf8";
+        ctx.beginPath(); ctx.roundRect(24, p1.y, PW, PH, 4); ctx.fill();
+        ctx.fillStyle = "#7da698";
+        ctx.beginPath(); ctx.roundRect(canvas.width - 24 - PW, p2.y, PW, PH, 4); ctx.fill();
+
+        ctx.fillStyle = "#e8c468";
+        ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
+      }
+
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (running) update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener("keydown", (e) => { keys[e.key] = true; });
+      window.addEventListener("keyup", (e) => { keys[e.key] = false; });
+      canvas.addEventListener("pointermove", (e) => {
+        if (!running || modeSel.value !== "ai") return;
+        const rect = canvas.getBoundingClientRect();
+        const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+        p1.y = Math.max(8, Math.min(canvas.height - PH - 8, y - PH / 2));
+      });
+      startBtn.addEventListener("click", startMatch);
+      restartBtn.addEventListener("click", startMatch);
+      modeSel.addEventListener("change", startMatch);
+
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
