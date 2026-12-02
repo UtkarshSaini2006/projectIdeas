@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="480" height="300">
+  <rect width="480" height="300" fill="#edf2ed"/>
+  <rect x="70" y="60" width="340" height="180" rx="8" fill="#dee7df" stroke="#cbc5b8" stroke-width="1.5"/>
+        <line x1="240" y1="60" x2="240" y2="240" stroke="#cbc5b8" stroke-width="1.5"/>
+        <circle cx="240" cy="150" r="30" fill="none" stroke="#cbc5b8" stroke-width="1.5"/>
+        <path d="M 118 182 Q 228 72 336 142" fill="none" stroke="#c2864b" stroke-dasharray="4 4" stroke-width="2"/>
+        <circle cx="336" cy="142" r="12" fill="#c2864b"/>
+        <rect x="364" y="116" width="10" height="62" rx="4" fill="#35614a"/>
+  <text x="24" y="276" font-family="sans-serif" font-size="11" font-weight="600" fill="#2a2b28" opacity="0.45">Sports</text>
+</svg>
