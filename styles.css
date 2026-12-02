@@ -34,6 +34,10 @@ html[data-theme="dark"] {
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html {
   scroll-behavior: smooth;
 }
@@ -626,7 +630,7 @@ select:focus-visible {
 
 .iframe-wrap {
   width: 100%;
-  height: min(560px, 68vh);
+  height: min(560px, calc(92vh - 108px));
   border-radius: var(--radius-sm);
   overflow: hidden;
   border: 1px solid var(--border);
