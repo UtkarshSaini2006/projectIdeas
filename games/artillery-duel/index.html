@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Artillery Duel</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+  <style>
+    .aim-controls {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      color: var(--ink-soft);
+    }
+    .aim-controls label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .aim-controls input[type="range"] {
+      width: 96px;
+      accent-color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Artillery Duel</span>
+      <div class="hud-stats">
+        <span>You <strong id="p1Hp">100</strong></span>
+        <span>Opponent <strong id="p2Hp">100</strong></span>
+        <span>Wind <strong id="windLbl">0</strong></span>
+        <span id="status">Your turn</span>
+      </div>
+      <div class="hud-actions">
+        <select id="modeSel" class="hud-select" aria-label="Mode">
+          <option value="ai">vs AI</option>
+          <option value="2p">2 Players</option>
+        </select>
+        <button id="restartBtn" class="btn btn-primary" type="button">New Terrain</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="620" height="370"></canvas>
+      <div id="overlay" class="overlay" hidden>
+        <h2 id="ovTitle">Victory!</h2>
+        <p id="ovCopy"></p>
+        <button id="againBtn" class="btn btn-primary" type="button">Play Again</button>
+      </div>
+    </div>
+
+    <div class="aim-controls">
+      <label>Angle <input id="angRange" type="range" min="10" max="85" value="45" /> <strong id="angVal">45°</strong></label>
+      <label>Power <input id="powRange" type="range" min="20" max="100" value="62" /> <strong id="powVal">62%</strong></label>
+      <button id="fireBtn" class="btn btn-primary" type="button">Fire Shell</button>
+    </div>
+
+    <div class="controls-hint">Up/Down angle · Left/Right power · Space to fire (or drag aim directly on canvas)</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const p1HpEl = document.getElementById("p1Hp");
+      const p2HpEl = document.getElementById("p2Hp");
+      const windLbl = document.getElementById("windLbl");
+      const statusEl = document.getElementById("status");
+      const modeSel = document.getElementById("modeSel");
+      const restartBtn = document.getElementById("restartBtn");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const againBtn = document.getElementById("againBtn");
+      const angRange = document.getElementById("angRange");
+      const powRange = document.getElementById("powRange");
+      const angVal = document.getElementById("angVal");
+      const powVal = document.getElementById("powVal");
+      const fireBtn = document.getElementById("fireBtn");
+
+      const GRAVITY = 280;
+      let terrain = [];
+      let tanks = [];
+      let turn = 0; // 0 = P1 (left), 1 = P2/AI (right)
+      let wind = 0;
+      let shell = null;
+      let particles = [];
+      let ended = false;
+      let aiTurnCount = 0;
+
+      function generateTerrain() {
+        terrain = new Float32Array(canvas.width);
+        const p1 = Math.random() * Math.PI * 2;
+        const p2 = Math.random() * Math.PI * 2;
+        const midHeight = 250 + Math.random() * 25;
+        for (let x = 0; x < canvas.width; x++) {
+          const h =
+            midHeight -
+            Math.sin(x * 0.011 + p1) * 48 -
+            Math.cos(x * 0.023 + p2) * 24 -
+            Math.sin((x / canvas.width) * Math.PI) * 35;
+          terrain[x] = Math.max(120, Math.min(340, h));
+        }
+        // Gentle leveling pads under tank spawns
+        flattenAround(95, 22);
+        flattenAround(525, 22);
+      }
+
+      function flattenAround(cx, half) {
+        const y = terrain[cx];
+        for (let x = Math.max(0, cx - half); x <= Math.min(canvas.width - 1, cx + half); x++) {
+          terrain[x] = terrain[x] * 0.25 + y * 0.75;
+        }
+      }
+
+      function initGame() {
+        generateTerrain();
+        tanks = [
+          { x: 95, y: terrain[95], hp: 100, ang: 45, pow: 62, color: "#2d5a4c", dir: 1 },
+          { x: 525, y: terrain[525], hp: 100, ang: 45, pow: 62, color: "#b86b4b", dir: -1 },
+        ];
+        turn = 0;
+        shell = null;
+        particles = [];
+        ended = false;
+        aiTurnCount = 0;
+        rollWind();
+        syncControls();
+        overlay.hidden = true;
+        updateHud();
+      }
+
+      function rollWind() {
+        wind = Math.round((Math.random() * 16 - 8) * 10) / 10;
+      }
+
+      function syncControls() {
+        const t = tanks[turn];
+        angRange.value = Math.round(t.ang);
+        powRange.value = Math.round(t.pow);
+        angVal.textContent = `${Math.round(t.ang)}°`;
+        powVal.textContent = `${Math.round(t.pow)}%`;
+        const playerActive = !ended && !shell && !(modeSel.value === "ai" && turn === 1);
+        fireBtn.disabled = !playerActive;
+        angRange.disabled = !playerActive;
+        powRange.disabled = !playerActive;
+      }
+
+      function updateHud() {
+        p1HpEl.textContent = Math.max(0, tanks[0].hp);
+        p2HpEl.textContent = Math.max(0, tanks[1].hp);
+        if (Math.abs(wind) < 0.3) windLbl.textContent = "Calm";
+        else windLbl.textContent = wind > 0 ? `→ ${wind.toFixed(1)}` : `← ${Math.abs(wind).toFixed(1)}`;
+        if (ended) return;
+        if (shell) statusEl.textContent = "Shell in flight...";
+        else if (modeSel.value === "ai") statusEl.textContent = turn === 0 ? "Your turn" : "AI aiming...";
+        else statusEl.textContent = turn === 0 ? "Sage's turn" : "Terracotta's turn";
+      }
+
+      function fireShell() {
+        if (ended || shell) return;
+        const t = tanks[turn];
+        const rad = (t.ang * Math.PI) / 180;
+        const speed = 130 + t.pow * 4.55;
+        const vx = Math.cos(rad) * speed * t.dir;
+        const vy = -Math.sin(rad) * speed;
+        shell = {
+          x: t.x + Math.cos(rad) * 18 * t.dir,
+          y: t.y - 10 - Math.sin(rad) * 18,
+          vx,
+          vy,
+          trail: [],
+        };
+        GameShell.tone(210, 0.12, "sawtooth", 0.04);
+        syncControls();
+        updateHud();
+      }
+
+      function carveCrater(cx, cy, radius) {
+        const x0 = Math.max(0, Math.floor(cx - radius));
+        const x1 = Math.min(canvas.width - 1, Math.ceil(cx + radius));
+        for (let x = x0; x <= x1; x++) {
+          const dx = x - cx;
+          const depth = Math.sqrt(Math.max(0, radius * radius - dx * dx));
+          terrain[x] = Math.min(canvas.height - 10, Math.max(terrain[x], cy + depth));
+        }
+        for (const t of tanks) {
+          t.y = terrain[Math.round(t.x)];
+        }
+      }
+
+      function explodeAt(ex, ey) {
+        carveCrater(ex, ey, 28);
+        GameShell.tone(110, 0.25, "sawtooth", 0.055);
+        for (let i = 0; i < 20; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const s = 40 + Math.random() * 140;
+          particles.push({ x: ex, y: ey, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.55 });
+        }
+
+        for (const t of tanks) {
+          const dist = Math.hypot(t.x - ex, (t.y - 8) - ey);
+          if (dist < 40) {
+            const dmg = Math.round(Math.max(10, 48 * (1 - dist / 44)));
+            t.hp = Math.max(0, t.hp - dmg);
+          }
+        }
+
+        shell = null;
+        if (tanks[0].hp <= 0 || tanks[1].hp <= 0) {
+          ended = true;
+          updateHud();
+          syncControls();
+          const p1Won = tanks[1].hp <= 0 && tanks[0].hp > 0;
+          const tie = tanks[0].hp <= 0 && tanks[1].hp <= 0;
+          ovTitle.textContent = tie ? "Double Knockout!" : p1Won ? (modeSel.value === "ai" ? "Victory!" : "Sage Wins!") : (modeSel.value === "ai" ? "AI Wins" : "Terracotta Wins!");
+          ovCopy.textContent = tie ? "Both tanks were destroyed in the blast." : "Direct artillery superiority achieved.";
+          overlay.hidden = false;
+          GameShell.tone(p1Won ? 740 : 160, 0.22, "triangle", 0.045);
+          return;
+        }
+
+        turn = turn === 0 ? 1 : 0;
+        rollWind();
+        updateHud();
+        syncControls();
+
+        if (modeSel.value === "ai" && turn === 1 && !ended) {
+          setTimeout(takeAiTurn, 520);
+        }
+      }
+
+      function simulateShot(ang, pow) {
+        const t = tanks[1];
+        const rad = (ang * Math.PI) / 180;
+        const speed = 130 + pow * 4.55;
+        let x = t.x + Math.cos(rad) * 18 * t.dir;
+        let y = t.y - 10 - Math.sin(rad) * 18;
+        let vx = Math.cos(rad) * speed * t.dir;
+        let vy = -Math.sin(rad) * speed;
+        const dt = 0.025;
+        for (let i = 0; i < 320; i++) {
+          vx += wind * 8 * dt;
+          vy += GRAVITY * dt;
+          x += vx * dt;
+          y += vy * dt;
+          if (x < 0 || x >= canvas.width || y > canvas.height) return 999;
+          const ix = Math.round(x);
+          if (y >= terrain[ix]) {
+            return Math.hypot(x - tanks[0].x, y - tanks[0].y);
+          }
+        }
+        return 999;
+      }
+
+      function takeAiTurn() {
+        if (ended || turn !== 1 || shell) return;
+        aiTurnCount++;
+        let bestAng = 45, bestPow = 60, bestErr = Infinity;
+        for (let ang = 25; ang <= 75; ang += 5) {
+          for (let pow = 30; pow <= 95; pow += 4) {
+            const err = simulateShot(ang, pow);
+            if (err < bestErr) {
+              bestErr = err;
+              bestAng = ang;
+              bestPow = pow;
+            }
+          }
+        }
+        const spread = Math.max(2, 9 - aiTurnCount * 2);
+        tanks[1].ang = Math.max(15, Math.min(82, bestAng + (Math.random() - 0.5) * spread));
+        tanks[1].pow = Math.max(20, Math.min(100, bestPow + (Math.random() - 0.5) * spread));
+        syncControls();
+        fireShell();
+      }
+
+      function update(dt) {
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += 180 * dt;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        if (!shell) return;
+        const steps = 4;
+        const sdt = dt / steps;
+        for (let s = 0; s < steps; s++) {
+          shell.vx += wind * 8 * sdt;
+          shell.vy += GRAVITY * sdt;
+          shell.x += shell.vx * sdt;
+          shell.y += shell.vy * sdt;
+
+          if (s === 0) {
+            shell.trail.push({ x: shell.x, y: shell.y });
+            if (shell.trail.length > 26) shell.trail.shift();
+          }
+
+          if (shell.x < -10 || shell.x > canvas.width + 10 || shell.y > canvas.height + 10) {
+            shell = null;
+            turn = turn === 0 ? 1 : 0;
+            rollWind();
+            updateHud();
+            syncControls();
+            if (modeSel.value === "ai" && turn === 1 && !ended) setTimeout(takeAiTurn, 520);
+            return;
+          }
+
+          // Check tank hit
+          for (const t of tanks) {
+            if (Math.hypot(shell.x - t.x, shell.y - (t.y - 8)) < 14) {
+              explodeAt(shell.x, shell.y);
+              return;
+            }
+          }
+
+          // Check terrain hit
+          const ix = Math.max(0, Math.min(canvas.width - 1, Math.round(shell.x)));
+          if (shell.y >= terrain[ix]) {
+            explodeAt(shell.x, terrain[ix]);
+            return;
+          }
+        }
+      }
+
+      function draw() {
+        // Warm sky gradient
+        ctx.fillStyle = "#f2efe7";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Wind indicator banner in top center
+        ctx.fillStyle = "#78756d";
+        ctx.font = "600 11px Inter, sans-serif";
+        ctx.textAlign = "center";
+        const windText = Math.abs(wind) < 0.3
+          ? "WIND: CALM"
+          : wind > 0
+          ? `WIND → ${wind.toFixed(1)}`
+          : `WIND ← ${Math.abs(wind).toFixed(1)}`;
+        ctx.fillText(windText, canvas.width / 2, 22);
+
+        // Terrain
+        ctx.fillStyle = "#d9d2c2";
+        ctx.beginPath();
+        ctx.moveTo(0, canvas.height);
+        for (let x = 0; x < canvas.width; x++) ctx.lineTo(x, terrain[x]);
+        ctx.lineTo(canvas.width, canvas.height);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "#8a8272";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let x = 0; x < canvas.width; x++) {
+          if (x === 0) ctx.moveTo(x, terrain[x]);
+          else ctx.lineTo(x, terrain[x]);
+        }
+        ctx.stroke();
+
+        // Tanks
+        for (let idx = 0; idx < tanks.length; idx++) {
+          const t = tanks[idx];
+          const rad = (t.ang * Math.PI) / 180;
+          // Barrel
+          ctx.strokeStyle = "#232421";
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(t.x, t.y - 9);
+          ctx.lineTo(t.x + Math.cos(rad) * 18 * t.dir, t.y - 9 - Math.sin(rad) * 18);
+          ctx.stroke();
+
+          // Hull
+          ctx.fillStyle = t.color;
+          ctx.beginPath();
+          ctx.roundRect(t.x - 13, t.y - 10, 26, 10, 4);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(t.x, t.y - 10, 7, Math.PI, 0);
+          ctx.fill();
+
+          // Active turn marker
+          if (idx === turn && !shell && !ended) {
+            ctx.fillStyle = t.color;
+            ctx.beginPath();
+            ctx.moveTo(t.x, t.y - 26);
+            ctx.lineTo(t.x - 5, t.y - 34);
+            ctx.lineTo(t.x + 5, t.y - 34);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // Subtle aim guide preview for active human tank
+          if (idx === turn && !shell && !ended && !(modeSel.value === "ai" && turn === 1)) {
+            ctx.strokeStyle = "rgba(35,36,33,0.28)";
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 4]);
+            const previewLen = 22 + t.pow * 0.45;
+            ctx.beginPath();
+            ctx.moveTo(t.x + Math.cos(rad) * 18 * t.dir, t.y - 9 - Math.sin(rad) * 18);
+            ctx.lineTo(t.x + Math.cos(rad) * (18 + previewLen) * t.dir, t.y - 9 - Math.sin(rad) * (18 + previewLen));
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        }
+
+        // Shell + trail
+        if (shell) {
+          ctx.strokeStyle = "rgba(184,107,75,0.4)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          shell.trail.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+          ctx.stroke();
+
+          ctx.fillStyle = "#232421";
+          ctx.beginPath();
+          ctx.arc(shell.x, shell.y, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Explosion particles
+        for (const p of particles) {
+          ctx.globalAlpha = Math.max(0, p.life * 1.8);
+          ctx.fillStyle = "#b86b4b";
+          ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      angRange.addEventListener("input", () => {
+        tanks[turn].ang = Number(angRange.value);
+        angVal.textContent = `${angRange.value}°`;
+      });
+      powRange.addEventListener("input", () => {
+        tanks[turn].pow = Number(powRange.value);
+        powVal.textContent = `${powRange.value}%`;
+      });
+      fireBtn.addEventListener("click", fireShell);
+
+      // Direct canvas drag aim
+      let dragging = false;
+      canvas.addEventListener("pointerdown", (e) => {
+        if (ended || shell || (modeSel.value === "ai" && turn === 1)) return;
+        dragging = true;
+        updateAimFromPointer(e);
+      });
+      canvas.addEventListener("pointermove", (e) => {
+        if (dragging) updateAimFromPointer(e);
+      });
+      window.addEventListener("pointerup", () => {
+        dragging = false;
+      });
+
+      function updateAimFromPointer(e) {
+        const rect = canvas.getBoundingClientRect();
+        const px = ((e.clientX - rect.left) / rect.width) * canvas.width;
+        const py = ((e.clientY - rect.top) / rect.height) * canvas.height;
+        const t = tanks[turn];
+        const dx = (px - t.x) * t.dir;
+        const dy = (t.y - 9) - py;
+        const ang = Math.max(10, Math.min(85, Math.round((Math.atan2(Math.max(4, dy), Math.max(4, dx)) * 180) / Math.PI)));
+        const pow = Math.max(20, Math.min(100, Math.round(Math.hypot(px - t.x, py - (t.y - 9)) * 0.48)));
+        t.ang = ang;
+        t.pow = pow;
+        syncControls();
+      }
+
+      window.addEventListener("keydown", (e) => {
+        if (ended || shell || (modeSel.value === "ai" && turn === 1)) return;
+        const t = tanks[turn];
+        if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") { t.ang = Math.min(85, t.ang + 2); syncControls(); }
+        else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") { t.ang = Math.max(10, t.ang - 2); syncControls(); }
+        else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") { t.pow = Math.min(100, t.pow + 2); syncControls(); }
+        else if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") { t.pow = Math.max(20, t.pow - 2); syncControls(); }
+        else if (e.key === " " || e.key === "Enter") { e.preventDefault(); fireShell(); }
+      });
+
+      modeSel.addEventListener("change", initGame);
+      restartBtn.addEventListener("click", initGame);
+      againBtn.addEventListener("click", initGame);
+
+      let last = 0;
+      function loop(ts) {
+        const dt = Math.min(0.04, (ts - last) / 1000 || 0);
+        last = ts;
+        update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      initGame();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

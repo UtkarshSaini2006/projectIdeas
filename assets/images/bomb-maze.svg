@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="480" height="300">
+  <rect width="480" height="300" fill="#f1eee7"/>
+  <rect x="96" y="56" width="38" height="38" fill="#4e4d47"/>
+  <rect x="176" y="56" width="38" height="38" fill="#4e4d47"/>
+  <rect x="256" y="56" width="38" height="38" fill="#4e4d47"/>
+  <rect x="336" y="56" width="38" height="38" fill="#4e4d47"/>
+  <rect x="96" y="136" width="38" height="38" fill="#4e4d47"/>
+  <rect x="176" y="136" width="38" height="38" fill="#4e4d47"/>
+  <rect x="256" y="136" width="38" height="38" fill="#4e4d47"/>
+  <rect x="336" y="136" width="38" height="38" fill="#4e4d47"/>
+  <rect x="136" y="96" width="38" height="38" fill="#c59646"/>
+  <rect x="296" y="96" width="38" height="38" fill="#c59646"/>
+  <rect x="216" y="176" width="38" height="38" fill="#c59646"/>
+  <!-- Cross blast -->
+  <rect x="219" y="56" width="32" height="118" rx="4" fill="#b86b4b" opacity="0.8"/>
+  <rect x="176" y="99" width="118" height="32" rx="4" fill="#b86b4b" opacity="0.8"/>
+  <circle cx="155" cy="195" r="12" fill="#2d5a4c"/>
+  <circle cx="315" cy="195" r="11" fill="#232421"/>
+  <circle cx="321" cy="185" r="3" fill="#c59646"/>
+  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#232421" opacity="0.5">Strategy &amp; Shooter</text>
+</svg>

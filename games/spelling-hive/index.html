@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spelling Hive</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+  <style>
+    .hive-layout {
+      display: flex;
+      gap: 18px;
+      align-items: flex-start;
+      justify-content: center;
+      flex-wrap: wrap;
+      width: min(640px, 96vw);
+    }
+    .hive-left {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .word-entry {
+      min-height: 36px;
+      font-family: "Newsreader", Georgia, serif;
+      font-size: 1.55rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-bottom: 1.5px solid var(--border-strong);
+      min-width: 220px;
+      padding: 2px 10px;
+    }
+    .word-entry .center-ch {
+      color: var(--accent);
+    }
+    .hive-msg {
+      min-height: 20px;
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: var(--ink-soft);
+    }
+    .hive-svg-wrap {
+      width: 220px;
+      height: 210px;
+      user-select: none;
+    }
+    .hex-btn {
+      cursor: pointer;
+    }
+    .hex-btn polygon {
+      fill: var(--surface);
+      stroke: var(--border-strong);
+      stroke-width: 1.5;
+      transition: fill 0.1s ease;
+    }
+    .hex-btn:hover polygon {
+      fill: var(--surface-muted);
+    }
+    .hex-btn.center polygon {
+      fill: var(--accent);
+      stroke: var(--accent-hover);
+    }
+    .hex-btn.center:hover polygon {
+      fill: var(--accent-hover);
+    }
+    .hex-btn text {
+      font-family: "Inter", sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      fill: var(--ink);
+      pointer-events: none;
+    }
+    .hex-btn.center text {
+      fill: var(--accent-ink);
+    }
+    .hive-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .found-panel {
+      width: 220px;
+      max-height: 280px;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .found-head {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .found-words {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      font-size: 0.84rem;
+      color: var(--ink-soft);
+    }
+    .found-words .pangram {
+      color: var(--accent);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Spelling Hive</span>
+      <div class="hud-stats">
+        <span>Score <strong id="score">0</strong></span>
+        <span>Rank <strong id="rank">Beginner</strong></span>
+        <span>Words <strong id="count">0</strong></span>
+      </div>
+      <div class="hud-actions">
+        <select id="puzSel" class="hud-select" aria-label="Puzzle set"></select>
+        <button id="newBtn" class="btn btn-primary" type="button">Next Hive</button>
+      </div>
+    </div>
+
+    <div class="hive-layout">
+      <div class="hive-left">
+        <div id="entry" class="word-entry"></div>
+        <div id="msg" class="hive-msg">Use 4+ letters and always include the center letter</div>
+        <div class="hive-svg-wrap">
+          <svg id="hiveSvg" viewBox="0 0 220 210" width="220" height="210"></svg>
+        </div>
+        <div class="hive-actions">
+          <button id="delBtn" class="btn" type="button">Delete</button>
+          <button id="shufBtn" class="btn" type="button">Shuffle</button>
+          <button id="enterBtn" class="btn btn-primary" type="button">Enter</button>
+        </div>
+      </div>
+
+      <div class="found-panel">
+        <div class="found-head">
+          <span>Found Words</span>
+          <span id="maxPts">0 max</span>
+        </div>
+        <div id="foundList" class="found-words"></div>
+      </div>
+    </div>
+
+    <div class="controls-hint">Type letters or click hexes · Space to shuffle · Enter to submit</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const PUZZLES = [
+        {
+          title: "Painter",
+          center: "T",
+          outer: ["A", "E", "I", "N", "P", "R"],
+          words: [
+            "ANTE","ANTI","APART","ATTIRE","EATER","ENTIRE","INERT","INERTIA","INTENT","INTER",
+            "ITERATE","NEAT","NEATER","NITER","PAINT","PAINTER","PANT","PART","PARTNER","PATENT",
+            "PATTER","PATTERN","PEAT","PERT","PERTAIN","PINT","PITA","PRATE","PRINT","PRINTER",
+            "RANT","RATE","RATER","REPAINT","REPEAT","REPRINT","RETAIN","TART","TARTAN","TEAR",
+            "TEAT","TENT","TERN","TIER","TINT","TIRE","TRAIN","TRAINEE","TRAINER","TRAP",
+            "TREAT","TREE","TRIP","TRIPE","TRITE"
+          ],
+        },
+        {
+          title: "Machine",
+          center: "C",
+          outer: ["A", "E", "H", "I", "M", "N"],
+          words: [
+            "ACHE","ACME","ANEMIC","CACHE","CAME","CANE","CANINE","CHAI","CHAIN","CHANCE",
+            "CHIC","CHICANE","CHIME","CHIN","CINEMA","EACH","HEMIC","ICEMAN","INCH","MACE",
+            "MACHINE","MECHANIC","MENACE","MICE","MIMIC","MINCE","NICHE","NIECE"
+          ],
+        },
+        {
+          title: "Realign",
+          center: "G",
+          outer: ["A", "E", "I", "L", "N", "R"],
+          words: [
+            "AGEING","AGILE","AGING","ALIGN","ALIGNER","ANGER","ANGLE","ANGLER","EAGLE","ENGAGE",
+            "ENLARGE","GAIN","GAINER","GALE","GALL","GANG","GARNER","GEAR","GEARING","GENIAL",
+            "GENIE","GIGGLE","GILL","GINGER","GIRL","GLARE","GLARING","GLEAN","GLEANING","GLEN",
+            "GNARL","GNARLIER","GRAIN","GRAN","GRANGE","GREEN","GRILL","GRIN","LAGER","LARGE",
+            "LARGER","LEERING","LINGER","LINGERING","NAGGING","RAGE","RAGING","RANG","RANGE",
+            "RANGER","RANGING","REALIGN","REGAIN","REGAL","REIGN","REIGNING","RING","RINGER","RINGING"
+          ],
+        },
+        {
+          title: "Planets",
+          center: "P",
+          outer: ["A", "E", "L", "N", "S", "T"],
+          words: [
+            "ALPS","APES","APSE","ELAPSE","LAPS","LAPSE","LEAP","LEAPS","LEAPT","NAPE",
+            "NAPES","NEAP","PALE","PALES","PALEST","PALL","PALLS","PANE","PANEL","PANELS",
+            "PANES","PANT","PANTS","PAST","PASTE","PASTEL","PASTELS","PATE","PATEN","PATENS",
+            "PATES","PEAL","PEALS","PEAT","PEEL","PEELS","PELT","PELTS","PENS","PENT",
+            "PEST","PESTLE","PETAL","PETALS","PETS","PLAN","PLANE","PLANES","PLANET","PLANETS",
+            "PLANS","PLANT","PLANTS","PLAT","PLATE","PLATEN","PLATENS","PLATES","PLEA","PLEAS",
+            "PLEAT","PLEATS","SAPS","SEPTA","SLAP","SLAPS","SLEPT","SNAP","SPAT","SPATE",
+            "SPELL","SPELT","SPENT","SPLAT","SPLEEN","STAPLE","STAPLES","STEEP","STEP","TAPE",
+            "TAPES","TAPS","TEPEE"
+          ],
+        },
+        {
+          title: "Flowers",
+          center: "W",
+          outer: ["E", "F", "L", "O", "R", "S"],
+          words: [
+            "EWER","EWERS","FELLOW","FELLOWS","FLEW","FLOW","FLOWER","FLOWERS","FLOWS","FOWL",
+            "FOWLER","FOWLERS","FOWLS","LOWER","LOWERS","LOWS","OWES","OWLS","ROWER","ROWS",
+            "SEWER","SEWERS","SLOW","SLOWER","SOWER","SWELL","SWELLS","SWORE","WELL","WELLS",
+            "WERE","WOES","WOLF","WOLFS","WOOL","WOOLS","WORE","WORSE","WOWS"
+          ],
+        },
+        {
+          title: "Gardens",
+          center: "G",
+          outer: ["A", "D", "E", "N", "R", "S"],
+          words: [
+            "AGED","AGES","ANGER","ANGERED","ANGERS","DANGER","DANGERS","DEGREE","DRAG","DRAGS",
+            "DREGS","EAGER","EDGE","EDGED","EDGES","GANDER","GANDERS","GANG","GANGS","GARAGE",
+            "GARDEN","GARDENS","GEAR","GEARS","GENDER","GENDERS","GENE","GENES","GRADE","GRADES",
+            "GRAND","GRANGE","GRASS","GREASE","GREED","GREEN","GREENS","NAGS","RAGE","RAGED",
+            "RAGES","RANG","RANGE","RANGED","RANGER","RANGERS","RANGES","SAGE","SAGES","SANG","SNAG"
+          ],
+        },
+      ];
+
+      const puzSel = document.getElementById("puzSel");
+      const scoreEl = document.getElementById("score");
+      const rankEl = document.getElementById("rank");
+      const countEl = document.getElementById("count");
+      const entryEl = document.getElementById("entry");
+      const msgEl = document.getElementById("msg");
+      const hiveSvg = document.getElementById("hiveSvg");
+      const foundListEl = document.getElementById("foundList");
+      const maxPtsEl = document.getElementById("maxPts");
+
+      PUZZLES.forEach((p, i) => {
+        const opt = document.createElement("option");
+        opt.value = i;
+        opt.textContent = `#${i + 1} · ${p.center} (${p.title})`;
+        puzSel.appendChild(opt);
+      });
+
+      let puzIdx = 0;
+      let center = "";
+      let outer = [];
+      let validWords = new Set();
+      let found = [];
+      let current = "";
+      let score = 0;
+      let maxScore = 0;
+
+      function isPangram(w) {
+        const set = new Set(w.split(""));
+        return set.size === 7;
+      }
+
+      function wordPoints(w) {
+        const base = w.length === 4 ? 1 : w.length;
+        return base + (isPangram(w) ? 7 : 0);
+      }
+
+      function loadPuzzle(i) {
+        puzIdx = i % PUZZLES.length;
+        puzSel.value = puzIdx;
+        const p = PUZZLES[puzIdx];
+        center = p.center;
+        outer = [...p.outer];
+        const allowed = new Set([center, ...outer]);
+        const filtered = p.words.filter((w) => w.length >= 4 && w.includes(center) && [...w].every((c) => allowed.has(c)));
+        validWords = new Set(filtered);
+        found = [];
+        current = "";
+        score = 0;
+        maxScore = filtered.reduce((acc, w) => acc + wordPoints(w), 0);
+        maxPtsEl.textContent = `${maxScore} max`;
+        msgEl.textContent = "Use 4+ letters and always include the center letter";
+        drawHive();
+        render();
+      }
+
+      function getRank() {
+        const ratio = maxScore ? score / maxScore : 0;
+        if (ratio >= 0.95) return "Queen Bee";
+        if (ratio >= 0.7) return "Genius";
+        if (ratio >= 0.45) return "Amazing";
+        if (ratio >= 0.25) return "Solid";
+        if (ratio >= 0.1) return "Good";
+        return "Beginner";
+      }
+
+      function hexPoints(cx, cy, r) {
+        const pts = [];
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI / 3) * i;
+          pts.push(`${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`);
+        }
+        return pts.join(" ");
+      }
+
+      function drawHive() {
+        hiveSvg.innerHTML = "";
+        const cx = 110, cy = 105, r = 32, dist = 59;
+        const positions = [{ x: cx, y: cy, ch: center, isCenter: true }];
+        for (let i = 0; i < 6; i++) {
+          const a = -Math.PI / 2 + (Math.PI / 3) * i;
+          positions.push({
+            x: cx + dist * Math.cos(a),
+            y: cy + dist * Math.sin(a),
+            ch: outer[i],
+            isCenter: false,
+          });
+        }
+
+        const ns = "http://www.w3.org/2000/svg";
+        for (const pos of positions) {
+          const g = document.createElementNS(ns, "g");
+          g.setAttribute("class", "hex-btn" + (pos.isCenter ? " center" : ""));
+          const poly = document.createElementNS(ns, "polygon");
+          poly.setAttribute("points", hexPoints(pos.x, pos.y, r));
+          const txt = document.createElementNS(ns, "text");
+          txt.setAttribute("x", pos.x);
+          txt.setAttribute("y", pos.y + 7);
+          txt.setAttribute("text-anchor", "middle");
+          txt.textContent = pos.ch;
+          g.append(poly, txt);
+          g.addEventListener("click", () => addLetter(pos.ch));
+          hiveSvg.appendChild(g);
+        }
+      }
+
+      function addLetter(ch) {
+        if (current.length >= 16) return;
+        current += ch;
+        render();
+      }
+
+      function shuffleOuter() {
+        for (let i = outer.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [outer[i], outer[j]] = [outer[j], outer[i]];
+        }
+        drawHive();
+      }
+
+      function submitWord() {
+        const w = current;
+        current = "";
+        if (w.length < 4) {
+          msgEl.textContent = "Too short (minimum 4 letters)";
+          GameShell.tone(220, 0.06, "sine", 0.02);
+        } else if (!w.includes(center)) {
+          msgEl.textContent = `Missing center letter (${center})`;
+          GameShell.tone(220, 0.06, "sine", 0.02);
+        } else if (found.includes(w)) {
+          msgEl.textContent = "Already found";
+          GameShell.tone(300, 0.05, "sine", 0.02);
+        } else if (validWords.has(w)) {
+          const pts = wordPoints(w);
+          found.unshift(w);
+          score += pts;
+          if (isPangram(w)) {
+            msgEl.textContent = `Pangram! +${pts} points`;
+            GameShell.tone(780, 0.18, "triangle", 0.05);
+          } else {
+            msgEl.textContent = `Nice! +${pts} point${pts === 1 ? "" : "s"}`;
+            GameShell.tone(580, 0.08, "triangle", 0.03);
+          }
+        } else {
+          msgEl.textContent = "Not in hive word list";
+          GameShell.tone(190, 0.07, "sawtooth", 0.02);
+        }
+        render();
+      }
+
+      function render() {
+        scoreEl.textContent = score;
+        rankEl.textContent = getRank();
+        countEl.textContent = `${found.length}/${validWords.size}`;
+
+        entryEl.innerHTML = "";
+        if (current.length === 0) {
+          const ph = document.createElement("span");
+          ph.style.opacity = "0.28";
+          ph.style.fontSize = "1rem";
+          ph.textContent = "TYPE OR TAP";
+          entryEl.appendChild(ph);
+        } else {
+          for (const ch of current) {
+            const sp = document.createElement("span");
+            sp.textContent = ch;
+            if (ch === center) sp.className = "center-ch";
+            entryEl.appendChild(sp);
+          }
+        }
+
+        foundListEl.innerHTML = "";
+        for (const w of found) {
+          const sp = document.createElement("span");
+          sp.textContent = w;
+          if (isPangram(w)) sp.className = "pangram";
+          foundListEl.appendChild(sp);
+        }
+      }
+
+      document.getElementById("delBtn").addEventListener("click", () => {
+        current = current.slice(0, -1);
+        render();
+      });
+      document.getElementById("shufBtn").addEventListener("click", shuffleOuter);
+      document.getElementById("enterBtn").addEventListener("click", submitWord);
+      document.getElementById("newBtn").addEventListener("click", () => loadPuzzle(puzIdx + 1));
+      puzSel.addEventListener("change", () => loadPuzzle(Number(puzSel.value)));
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); submitWord(); }
+        else if (e.key === "Backspace") { current = current.slice(0, -1); render(); }
+        else if (e.key === " ") { e.preventDefault(); shuffleOuter(); }
+        else if (/^[a-zA-Z]$/.test(e.key)) {
+          const ch = e.key.toUpperCase();
+          if (ch === center || outer.includes(ch)) addLetter(ch);
+        }
+      });
+
+      loadPuzzle(0);
+    })();
+  </script>
+</body>
+</html>

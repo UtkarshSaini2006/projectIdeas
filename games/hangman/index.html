@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hangman</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+  <style>
+    .hang-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      width: min(560px, 96vw);
+    }
+    .gallows-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .word-slots {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .letter-slot {
+      min-width: 28px;
+      height: 36px;
+      border-bottom: 2px solid var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "Newsreader", Georgia, serif;
+      font-size: 1.5rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--ink);
+    }
+    .letter-slot.missed {
+      color: var(--terra);
+      border-color: var(--terra);
+    }
+    .msg {
+      min-height: 20px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      color: var(--ink-soft);
+      text-align: center;
+    }
+    .alpha-grid {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 5px;
+      max-width: 480px;
+    }
+    .abtn {
+      width: 34px;
+      height: 36px;
+      border-radius: 5px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .abtn:hover:not(:disabled) {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .abtn:disabled {
+      cursor: default;
+      opacity: 0.72;
+    }
+    .abtn.hit {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+      opacity: 1;
+    }
+    .abtn.miss {
+      background: var(--surface-muted);
+      border-color: var(--border);
+      color: var(--ink-muted);
+      opacity: 0.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Hangman</span>
+      <div class="hud-stats">
+        <span>Topic <strong id="topicLabel">Animals</strong></span>
+        <span>Mistakes <strong id="mistakes">0/6</strong></span>
+        <span>Streak <strong id="streak">0</strong></span>
+      </div>
+      <div class="hud-actions">
+        <select id="catSel" class="hud-select" aria-label="Word category">
+          <option value="All">All Topics</option>
+          <option value="Animals">Animals</option>
+          <option value="Science">Science</option>
+          <option value="Geography">Geography</option>
+          <option value="Food">Food</option>
+          <option value="Space">Space</option>
+        </select>
+        <button id="hintBtn" class="btn" type="button">Hint</button>
+        <button id="newBtn" class="btn btn-primary" type="button">New Word</button>
+      </div>
+    </div>
+
+    <div class="hang-wrap">
+      <div class="gallows-box">
+        <svg width="160" height="145" viewBox="0 0 160 145" aria-hidden="true">
+          <!-- Gallows frame -->
+          <line x1="18" y1="135" x2="96" y2="135" stroke="#4e4d47" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="42" y1="135" x2="42" y2="15" stroke="#4e4d47" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="42" y1="15" x2="108" y2="15" stroke="#4e4d47" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="42" y1="36" x2="62" y2="15" stroke="#4e4d47" stroke-width="2" stroke-linecap="round"/>
+          <line x1="108" y1="15" x2="108" y2="32" stroke="#78756d" stroke-width="2" stroke-linecap="round"/>
+          <!-- Figure parts -->
+          <circle id="p0" cx="108" cy="44" r="12" fill="none" stroke="#b86b4b" stroke-width="2.4" style="display:none"/>
+          <line id="p1" x1="108" y1="56" x2="108" y2="92" stroke="#b86b4b" stroke-width="2.4" stroke-linecap="round" style="display:none"/>
+          <line id="p2" x1="108" y1="65" x2="88" y2="80" stroke="#b86b4b" stroke-width="2.4" stroke-linecap="round" style="display:none"/>
+          <line id="p3" x1="108" y1="65" x2="128" y2="80" stroke="#b86b4b" stroke-width="2.4" stroke-linecap="round" style="display:none"/>
+          <line id="p4" x1="108" y1="92" x2="92" y2="118" stroke="#b86b4b" stroke-width="2.4" stroke-linecap="round" style="display:none"/>
+          <line id="p5" x1="108" y1="92" x2="124" y2="118" stroke="#b86b4b" stroke-width="2.4" stroke-linecap="round" style="display:none"/>
+        </svg>
+        <div id="wordSlots" class="word-slots"></div>
+      </div>
+
+      <div id="msg" class="msg">Pick letters to uncover the hidden word</div>
+      <div id="alphaGrid" class="alpha-grid"></div>
+    </div>
+
+    <div class="controls-hint">Type A–Z on your keyboard or click letters · Press Enter for a new word when done</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const WORDS = {
+        Animals: ["ELEPHANT","PENGUIN","DOLPHIN","GIRAFFE","KANGAROO","CHEETAH","OCTOPUS","FLAMINGO","HEDGEHOG","PLATYPUS","TORTOISE","LEOPARD","PELICAN","MEERKAT","PANTHER","ALBATROSS","CHAMELEON"],
+        Science: ["MOLECULE","GRAVITY","NEUTRON","CATALYST","OSMOSIS","SPECTRUM","ELECTRON","PENDULUM","POLYMER","VELOCITY","ISOTOPE","GENOME","FRICTION","MAGNETISM","PRISM","SYNAPSE"],
+        Geography: ["PENINSULA","ARCHIPELAGO","GLACIER","SAVANNA","CANYON","VOLCANO","ESTUARY","PLATEAU","FJORD","TUNDRA","WATERFALL","ISLAND","DESERT","DELTA","HORIZON","MONSOON"],
+        Food: ["AVOCADO","CINNAMON","CROISSANT","ESPRESSO","PISTACHIO","ARTICHOKE","BLUEBERRY","FOCACCIA","HAZELNUT","MUSHROOM","PINEAPPLE","ROSEMARY","TANGERINE","PRETZEL","LASAGNA"],
+        Space: ["NEBULA","ECLIPSE","ASTEROID","GALAXY","COMET","QUASAR","SUPERNOVA","ORBITAL","SOLSTICE","METEORITE","SATELLITE","HORIZON","APOGEE","CRATER","PULSAR","TELESCOPE"],
+      };
+
+      const catSel = document.getElementById("catSel");
+      const topicLabel = document.getElementById("topicLabel");
+      const mistakesEl = document.getElementById("mistakes");
+      const streakEl = document.getElementById("streak");
+      const wordSlots = document.getElementById("wordSlots");
+      const alphaGrid = document.getElementById("alphaGrid");
+      const msgEl = document.getElementById("msg");
+      const hintBtn = document.getElementById("hintBtn");
+      const newBtn = document.getElementById("newBtn");
+      const parts = Array.from({ length: 6 }, (_, i) => document.getElementById("p" + i));
+
+      let word = "";
+      let topic = "";
+      let guessed = new Set();
+      let wrongCount = 0;
+      let ended = false;
+      let hintUsed = false;
+      let streak = GameShell.loadBest("hangman_streak", 0);
+
+      function pickWord() {
+        const chosen = catSel.value;
+        const cats = chosen === "All" ? Object.keys(WORDS) : [chosen];
+        topic = cats[Math.floor(Math.random() * cats.length)];
+        const pool = WORDS[topic];
+        word = pool[Math.floor(Math.random() * pool.length)];
+        guessed = new Set();
+        wrongCount = 0;
+        ended = false;
+        hintUsed = false;
+        hintBtn.disabled = false;
+        topicLabel.textContent = topic;
+        streakEl.textContent = streak;
+        msgEl.textContent = `Category: ${topic} — guess a letter`;
+        render();
+      }
+
+      function guessLetter(ch) {
+        if (ended || guessed.has(ch)) return;
+        guessed.add(ch);
+        if (word.includes(ch)) {
+          GameShell.tone(560, 0.05, "triangle", 0.025);
+          const allFound = word.split("").every((c) => guessed.has(c));
+          if (allFound) {
+            ended = true;
+            streak++;
+            GameShell.saveBest("hangman_streak", streak);
+            streakEl.textContent = streak;
+            msgEl.textContent = `Solved! The word was ${word}.`;
+            GameShell.tone(740, 0.18, "triangle", 0.045);
+          }
+        } else {
+          wrongCount++;
+          GameShell.tone(210, 0.08, "sawtooth", 0.03);
+          if (wrongCount >= 6) {
+            ended = true;
+            streak = 0;
+            GameShell.saveBest("hangman_streak", 0);
+            streakEl.textContent = streak;
+            msgEl.textContent = `Out of tries — word was ${word}.`;
+            GameShell.tone(140, 0.22, "sawtooth", 0.045);
+          }
+        }
+        render();
+      }
+
+      function useHint() {
+        if (ended || hintUsed) return;
+        const hidden = [...new Set(word.split("").filter((c) => !guessed.has(c)))];
+        if (!hidden.length) return;
+        hintUsed = true;
+        hintBtn.disabled = true;
+        const pick = hidden[Math.floor(Math.random() * hidden.length)];
+        guessLetter(pick);
+      }
+
+      function render() {
+        mistakesEl.textContent = `${wrongCount}/6`;
+        parts.forEach((p, idx) => {
+          p.style.display = idx < wrongCount ? "block" : "none";
+        });
+
+        wordSlots.innerHTML = "";
+        for (const ch of word) {
+          const div = document.createElement("div");
+          div.className = "letter-slot";
+          if (guessed.has(ch)) {
+            div.textContent = ch;
+          } else if (ended) {
+            div.textContent = ch;
+            div.classList.add("missed");
+          }
+          wordSlots.appendChild(div);
+        }
+
+        alphaGrid.innerHTML = "";
+        for (let code = 65; code <= 90; code++) {
+          const ch = String.fromCharCode(code);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "abtn";
+          btn.textContent = ch;
+          if (guessed.has(ch)) {
+            btn.disabled = true;
+            btn.classList.add(word.includes(ch) ? "hit" : "miss");
+          } else if (ended) {
+            btn.disabled = true;
+          }
+          btn.addEventListener("click", () => guessLetter(ch));
+          alphaGrid.appendChild(btn);
+        }
+      }
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && ended) {
+          pickWord();
+          return;
+        }
+        if (/^[a-zA-Z]$/.test(e.key)) {
+          guessLetter(e.key.toUpperCase());
+        }
+      });
+
+      catSel.addEventListener("change", pickWord);
+      hintBtn.addEventListener("click", useHint);
+      newBtn.addEventListener("click", pickWord);
+
+      pickWord();
+    })();
+  </script>
+</body>
+</html>

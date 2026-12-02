@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="480" height="300">
+  <rect width="480" height="300" fill="#f1eee7"/>
+  <rect x="134" y="48" width="212" height="192" rx="6" fill="#fcfbf8" stroke="#cbc5b8" stroke-width="1.5"/>
+  <rect x="150" y="128" width="180" height="32" rx="16" fill="#d7e5df"/>
+  <rect x="154" y="64" width="32" height="160" rx="16" fill="#e8d8b5" opacity="0.8"/>
+  <g font-family="Inter,sans-serif" font-size="15" font-weight="700" fill="#232421" text-anchor="middle">
+    <text x="170" y="86">O</text><text x="206" y="86">Q</text><text x="242" y="86">M</text><text x="278" y="86">T</text><text x="314" y="86">K</text>
+    <text x="170" y="118">C</text><text x="206" y="118">L</text><text x="242" y="118">P</text><text x="278" y="118">A</text><text x="314" y="118">R</text>
+    <text x="170" y="150" fill="#1f4237">E</text><text x="206" y="150" fill="#1f4237">A</text><text x="242" y="150" fill="#1f4237">R</text><text x="278" y="150" fill="#1f4237">T</text><text x="314" y="150" fill="#1f4237">H</text>
+    <text x="170" y="182">A</text><text x="206" y="182">W</text><text x="242" y="182">B</text><text x="278" y="182">N</text><text x="314" y="182">D</text>
+    <text x="170" y="214">N</text><text x="206" y="214">S</text><text x="242" y="214">F</text><text x="278" y="214">V</text><text x="314" y="214">G</text>
+  </g>
+  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#232421" opacity="0.5">Word &amp; Quiz</text>
+</svg>

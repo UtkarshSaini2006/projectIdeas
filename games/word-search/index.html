@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Word Search</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+  <style>
+    .ws-layout {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .ws-grid {
+      display: grid;
+      grid-template-columns: repeat(10, 34px);
+      gap: 3px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 8px;
+      user-select: none;
+      touch-action: none;
+    }
+    .ws-cell {
+      width: 34px;
+      height: 34px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      font-size: 0.94rem;
+      color: var(--ink);
+      background: var(--bg);
+      cursor: pointer;
+      transition: background 0.1s ease, color 0.1s ease;
+    }
+    .ws-cell.found {
+      background: #d7e5df;
+      color: #1f4237;
+    }
+    .ws-cell.sel {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+    .ws-bank {
+      min-width: 155px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ws-bank-title {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 4px;
+    }
+    .ws-word {
+      font-size: 0.88rem;
+      font-weight: 500;
+      color: var(--ink);
+      letter-spacing: 0.03em;
+    }
+    .ws-word.done {
+      text-decoration: line-through;
+      color: var(--ink-muted);
+    }
+    .status-line {
+      min-height: 20px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--ink-soft);
+    }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Word Search</span>
+      <div class="hud-stats">
+        <span>Found <strong id="found">0/7</strong></span>
+        <span>Time <strong id="time">0:00</strong></span>
+        <span>Cleared <strong id="cleared">0</strong></span>
+      </div>
+      <div class="hud-actions">
+        <select id="themeSel" class="hud-select" aria-label="Theme">
+          <option value="Nature">Nature</option>
+          <option value="Space">Space</option>
+          <option value="Ocean">Ocean</option>
+          <option value="Music">Music</option>
+          <option value="Kitchen">Kitchen</option>
+        </select>
+        <button id="newBtn" class="btn btn-primary" type="button">New Grid</button>
+      </div>
+    </div>
+
+    <div id="status" class="status-line">Drag across letters in any straight line to mark a word</div>
+
+    <div class="ws-layout">
+      <div id="grid" class="ws-grid"></div>
+      <div class="ws-bank">
+        <div id="bankTitle" class="ws-bank-title">Words</div>
+        <div id="wordList"></div>
+      </div>
+    </div>
+
+    <div class="controls-hint">Drag from first to last letter (horizontal, vertical, or diagonal)</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const THEMES = {
+        Nature: ["FOREST","RIVER","MEADOW","SUMMIT","CANYON","BREEZE","AUTUMN","WILLOW","FERN","MOSS"],
+        Space: ["PLANET","COMET","ORBIT","NEBULA","SATURN","LUNAR","GALAXY","METEOR","PULSAR","STAR"],
+        Ocean: ["CORAL","WHALE","TRENCH","TIDAL","DOLPHIN","ANCHOR","HARBOR","KELP","REEF","SHELL"],
+        Music: ["MELODY","CHORD","RHYTHM","VIOLIN","TEMPO","CELLO","FLUTE","SONATA","BRIDGE","LYRIC"],
+        Kitchen: ["SIMMER","WHISK","SKILLET","BAKING","LADLE","ROAST","SPICE","DOUGH","BROTH","OVEN"],
+      };
+
+      const SIZE = 10;
+      const DIRS = [
+        [0, 1], [1, 0], [1, 1], [1, -1],
+        [0, -1], [-1, 0], [-1, -1], [-1, 1],
+      ];
+
+      const gridEl = document.getElementById("grid");
+      const wordListEl = document.getElementById("wordList");
+      const bankTitleEl = document.getElementById("bankTitle");
+      const foundEl = document.getElementById("found");
+      const timeEl = document.getElementById("time");
+      const clearedEl = document.getElementById("cleared");
+      const statusEl = document.getElementById("status");
+      const themeSel = document.getElementById("themeSel");
+      const newBtn = document.getElementById("newBtn");
+
+      let board = [];
+      let words = [];
+      let foundWords = new Set();
+      let foundCells = new Set();
+      let cleared = GameShell.loadBest("word_search_cleared", 0);
+      let secs = 0;
+      let timer = null;
+      let dragStart = null;
+      let dragLine = [];
+
+      function buildPuzzle() {
+        const theme = themeSel.value;
+        const pool = [...THEMES[theme]].sort(() => Math.random() - 0.5);
+        board = Array.from({ length: SIZE }, () => Array(SIZE).fill(""));
+        words = [];
+
+        for (const w of pool) {
+          if (words.length >= 7) break;
+          let placed = false;
+          for (let attempt = 0; attempt < 90 && !placed; attempt++) {
+            const [dr, dc] = DIRS[Math.floor(Math.random() * DIRS.length)];
+            const r0 = Math.floor(Math.random() * SIZE);
+            const c0 = Math.floor(Math.random() * SIZE);
+            const rEnd = r0 + dr * (w.length - 1);
+            const cEnd = c0 + dc * (w.length - 1);
+            if (rEnd < 0 || rEnd >= SIZE || cEnd < 0 || cEnd >= SIZE) continue;
+
+            let ok = true;
+            for (let i = 0; i < w.length; i++) {
+              const ch = board[r0 + dr * i][c0 + dc * i];
+              if (ch !== "" && ch !== w[i]) { ok = false; break; }
+            }
+            if (ok) {
+              for (let i = 0; i < w.length; i++) {
+                board[r0 + dr * i][c0 + dc * i] = w[i];
+              }
+              words.push(w);
+              placed = true;
+            }
+          }
+        }
+
+        const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        for (let r = 0; r < SIZE; r++) {
+          for (let c = 0; c < SIZE; c++) {
+            if (!board[r][c]) board[r][c] = ABC[Math.floor(Math.random() * ABC.length)];
+          }
+        }
+
+        foundWords = new Set();
+        foundCells = new Set();
+        dragStart = null;
+        dragLine = [];
+        secs = 0;
+        clearInterval(timer);
+        timer = setInterval(() => {
+          if (foundWords.size < words.length) { secs++; renderTime(); }
+        }, 1000);
+        renderTime();
+        bankTitleEl.textContent = `${theme} Words`;
+        clearedEl.textContent = cleared;
+        statusEl.textContent = "Drag across letters in any straight line to mark a word";
+        render();
+      }
+
+      function renderTime() {
+        const m = Math.floor(secs / 60);
+        const s = String(secs % 60).padStart(2, "0");
+        timeEl.textContent = `${m}:${s}`;
+      }
+
+      function getLineCells(start, end) {
+        const dr = end.r - start.r;
+        const dc = end.c - start.c;
+        if (dr === 0 && dc === 0) return [start];
+        const absR = Math.abs(dr);
+        const absC = Math.abs(dc);
+        let stepR = 0, stepC = 0, len = 0;
+        if (absR === 0) { stepC = Math.sign(dc); len = absC; }
+        else if (absC === 0) { stepR = Math.sign(dr); len = absR; }
+        else if (absR === absC) { stepR = Math.sign(dr); stepC = Math.sign(dc); len = absR; }
+        else {
+          // Snap to nearest of H, V, or Diag so dragging feels forgiving
+          const angle = Math.atan2(dr, dc);
+          const snap = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+          stepR = Math.round(Math.sin(snap));
+          stepC = Math.round(Math.cos(snap));
+          len = Math.max(absR, absC);
+        }
+        const cells = [];
+        for (let i = 0; i <= len; i++) {
+          const r = start.r + stepR * i;
+          const c = start.c + stepC * i;
+          if (r >= 0 && r < SIZE && c >= 0 && c < SIZE) cells.push({ r, c });
+        }
+        return cells;
+      }
+
+      function cellFromPointer(e) {
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        if (!el || !el.dataset || el.dataset.r === undefined) return null;
+        return { r: Number(el.dataset.r), c: Number(el.dataset.c) };
+      }
+
+      function finishDrag() {
+        if (!dragStart) return;
+        const str = dragLine.map((p) => board[p.r][p.c]).join("");
+        const rev = str.split("").reverse().join("");
+        const match = words.find((w) => !foundWords.has(w) && (w === str || w === rev));
+        if (match) {
+          foundWords.add(match);
+          for (const p of dragLine) foundCells.add(`${p.r},${p.c}`);
+          GameShell.tone(640, 0.09, "triangle", 0.035);
+          if (foundWords.size === words.length) {
+            clearInterval(timer);
+            cleared++;
+            GameShell.saveBest("word_search_cleared", cleared);
+            clearedEl.textContent = cleared;
+            statusEl.textContent = `All ${words.length} words found in ${timeEl.textContent}!`;
+            GameShell.tone(780, 0.2, "triangle", 0.05);
+          } else {
+            statusEl.textContent = `Found ${match}!`;
+          }
+        }
+        dragStart = null;
+        dragLine = [];
+        render();
+      }
+
+      function render() {
+        foundEl.textContent = `${foundWords.size}/${words.length}`;
+        const selSet = new Set(dragLine.map((p) => `${p.r},${p.c}`));
+
+        gridEl.innerHTML = "";
+        for (let r = 0; r < SIZE; r++) {
+          for (let c = 0; c < SIZE; c++) {
+            const div = document.createElement("div");
+            const key = `${r},${c}`;
+            div.className = "ws-cell";
+            if (foundCells.has(key)) div.classList.add("found");
+            if (selSet.has(key)) div.classList.add("sel");
+            div.textContent = board[r][c];
+            div.dataset.r = r;
+            div.dataset.c = c;
+            gridEl.appendChild(div);
+          }
+        }
+
+        wordListEl.innerHTML = "";
+        for (const w of words) {
+          const item = document.createElement("div");
+          item.className = "ws-word" + (foundWords.has(w) ? " done" : "");
+          item.textContent = w;
+          wordListEl.appendChild(item);
+        }
+      }
+
+      gridEl.addEventListener("pointerdown", (e) => {
+        const pt = cellFromPointer(e);
+        if (!pt) return;
+        e.preventDefault();
+        dragStart = pt;
+        dragLine = [pt];
+        render();
+      });
+
+      window.addEventListener("pointermove", (e) => {
+        if (!dragStart) return;
+        const pt = cellFromPointer(e);
+        if (!pt) return;
+        dragLine = getLineCells(dragStart, pt);
+        render();
+      });
+
+      window.addEventListener("pointerup", finishDrag);
+      themeSel.addEventListener("change", buildPuzzle);
+      newBtn.addEventListener("click", buildPuzzle);
+
+      buildPuzzle();
+    })();
+  </script>
+</body>
+</html>

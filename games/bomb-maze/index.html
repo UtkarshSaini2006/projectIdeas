@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bomb Maze</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Bomb Maze</span>
+      <div class="hud-stats">
+        <span>Score <strong id="score">0</strong></span>
+        <span>Stage <strong id="stage">1</strong></span>
+        <span>Lives <strong id="lives">3</strong></span>
+        <span>Range <strong id="range">2</strong></span>
+        <span>Bombs <strong id="bombs">1</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">Restart</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="540" height="396"></canvas>
+      <div id="overlay" class="overlay">
+        <h2 id="ovTitle">Bomb Maze</h2>
+        <p id="ovCopy">Blast crates to uncover power-ups and the exit hatch. Defeat every patrolling sentry to escape.</p>
+        <button id="startBtn" class="btn btn-primary" type="button">Enter Maze</button>
+      </div>
+    </div>
+
+    <div class="touch-pad">
+      <button id="bLeft" class="btn" type="button">◀</button>
+      <button id="bUp" class="btn" type="button">▲</button>
+      <button id="bDown" class="btn" type="button">▼</button>
+      <button id="bRight" class="btn" type="button">▶</button>
+      <button id="bBomb" class="btn btn-primary" type="button">Bomb</button>
+    </div>
+
+    <div class="controls-hint">WASD / Arrow Keys to move · Space or B to place bomb</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score");
+      const stageEl = document.getElementById("stage");
+      const livesEl = document.getElementById("lives");
+      const rangeEl = document.getElementById("range");
+      const bombsEl = document.getElementById("bombs");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      const COLS = 15, ROWS = 11, T = 36;
+      // 0 floor, 1 solid wall, 2 crate
+      let grid = [];
+      let exitPos = { r: 1, c: 1 };
+      let exitRevealed = false;
+      let powerups = []; // { r, c, type }
+      let bombs = [];    // { r, c, timer, range, passableByPlayer }
+      let flames = [];   // { r, c, timer }
+      let enemies = [];  // { x, y, dir, speed }
+
+      let player = { x: 0, y: 0, speed: 125, maxBombs: 1, range: 2, invuln: 0 };
+      let score = 0;
+      let stage = 1;
+      let lives = 3;
+      let running = false;
+      let nextMode = "new";
+      const keys = {};
+      const touch = { left: false, right: false, up: false, down: false };
+
+      function tileCenter(rc) {
+        return rc * T + T / 2;
+      }
+
+      function buildStage() {
+        grid = Array.from({ length: ROWS }, (_, r) =>
+          Array.from({ length: COLS }, (_, c) => {
+            if (r === 0 || r === ROWS - 1 || c === 0 || c === COLS - 1) return 1;
+            if (r % 2 === 0 && c % 2 === 0) return 1;
+            return 0;
+          })
+        );
+
+        const crateCells = [];
+        for (let r = 1; r < ROWS - 1; r++) {
+          for (let c = 1; c < COLS - 1; c++) {
+            if (grid[r][c] !== 0) continue;
+            if ((r === 1 && c <= 2) || (r === 2 && c === 1)) continue; // Safe spawn corner
+            if (Math.random() < 0.48) {
+              grid[r][c] = 2;
+              crateCells.push({ r, c });
+            }
+          }
+        }
+
+        // Guarantee exit under a crate (or fallback floor)
+        if (crateCells.length > 0) {
+          exitPos = crateCells[Math.floor(Math.random() * crateCells.length)];
+        } else {
+          exitPos = { r: ROWS - 2, c: COLS - 2 };
+        }
+        exitRevealed = false;
+
+        // Spawn enemies on open floor tiles away from player
+        enemies = [];
+        const open = [];
+        for (let r = 1; r < ROWS - 1; r++) {
+          for (let c = 1; c < COLS - 1; c++) {
+            if (grid[r][c] === 0 && r + c >= 7) open.push({ r, c });
+          }
+        }
+        open.sort(() => Math.random() - 0.5);
+        const enemyCount = Math.min(open.length, 3 + stage);
+        for (let i = 0; i < enemyCount; i++) {
+          const cell = open[i];
+          enemies.push({
+            x: tileCenter(cell.c),
+            y: tileCenter(cell.r),
+            dir: Math.floor(Math.random() * 4),
+            speed: 68 + Math.min(40, stage * 6),
+          });
+        }
+
+        bombs = [];
+        flames = [];
+        powerups = [];
+        player.x = tileCenter(1);
+        player.y = tileCenter(1);
+        player.invuln = 1.2;
+      }
+
+      function startNewGame() {
+        score = 0;
+        stage = 1;
+        lives = 3;
+        player.maxBombs = 1;
+        player.range = 2;
+        player.speed = 128;
+        buildStage();
+        updateHud();
+        overlay.hidden = true;
+        running = true;
+      }
+
+      function startNextStage() {
+        stage++;
+        buildStage();
+        updateHud();
+        overlay.hidden = true;
+        running = true;
+      }
+
+      function updateHud() {
+        scoreEl.textContent = score;
+        stageEl.textContent = stage;
+        livesEl.textContent = lives;
+        rangeEl.textContent = player.range;
+        bombsEl.textContent = player.maxBombs;
+      }
+
+      function hasBombAt(r, c) {
+        return bombs.some((b) => b.r === r && b.c === c);
+      }
+
+      function isBlockedForPlayer(r, c) {
+        if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return true;
+        if (grid[r][c] !== 0) return true;
+        const b = bombs.find((bm) => bm.r === r && bm.c === c);
+        if (b && !b.passableByPlayer) return true;
+        return false;
+      }
+
+      function isBlockedForEnemy(r, c) {
+        if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return true;
+        if (grid[r][c] !== 0) return true;
+        return hasBombAt(r, c);
+      }
+
+      function placeBomb() {
+        if (!running || bombs.length >= player.maxBombs) return;
+        const r = Math.floor(player.y / T);
+        const c = Math.floor(player.x / T);
+        if (hasBombAt(r, c)) return;
+        bombs.push({ r, c, timer: 2.1, range: player.range, passableByPlayer: true });
+        GameShell.tone(240, 0.06, "triangle", 0.03);
+      }
+
+      function detonate(bomb) {
+        const idx = bombs.indexOf(bomb);
+        if (idx >= 0) bombs.splice(idx, 1);
+        GameShell.tone(130, 0.16, "sawtooth", 0.045);
+
+        const addFlame = (r, c) => {
+          const existing = flames.find((f) => f.r === r && f.c === c);
+          if (existing) existing.timer = 0.42;
+          else flames.push({ r, c, timer: 0.42 });
+        };
+
+        addFlame(bomb.r, bomb.c);
+        const dirs = [[0,1],[0,-1],[1,0],[-1,0]];
+        for (const [dr, dc] of dirs) {
+          for (let d = 1; d <= bomb.range; d++) {
+            const nr = bomb.r + dr * d;
+            const nc = bomb.c + dc * d;
+            if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) break;
+            if (grid[nr][nc] === 1) break;
+            if (grid[nr][nc] === 2) {
+              grid[nr][nc] = 0;
+              score += 10;
+              addFlame(nr, nc);
+              if (nr === exitPos.r && nc === exitPos.c) {
+                exitRevealed = true;
+              } else if (Math.random() < 0.28) {
+                const types = ["range", "bombs", "speed"];
+                powerups.push({ r: nr, c: nc, type: types[Math.floor(Math.random() * types.length)] });
+              }
+              break;
+            }
+            addFlame(nr, nc);
+            const chained = bombs.find((b) => b.r === nr && b.c === nc);
+            if (chained) detonate(chained);
+          }
+        }
+        updateHud();
+      }
+
+      function movePlayer(dt) {
+        let dx = 0, dy = 0;
+        if (keys.ArrowLeft || keys.a || keys.A || touch.left) dx -= 1;
+        if (keys.ArrowRight || keys.d || keys.D || touch.right) dx += 1;
+        if (keys.ArrowUp || keys.w || keys.W || touch.up) dy -= 1;
+        if (keys.ArrowDown || keys.s || keys.S || touch.down) dy += 1;
+
+        if (dx === 0 && dy === 0) return;
+
+        // Single-axis priority + smooth tile-center corner nudge
+        const pr = Math.floor(player.y / T);
+        const pc = Math.floor(player.x / T);
+        const cx = tileCenter(pc);
+        const cy = tileCenter(pr);
+        const step = player.speed * dt;
+        const margin = 13;
+
+        if (dx !== 0) {
+          const nextX = player.x + dx * step;
+          const testC = Math.floor((nextX + dx * margin) / T);
+          if (!isBlockedForPlayer(pr, testC)) {
+            player.x = nextX;
+            if (dy === 0) {
+              player.y += Math.sign(cy - player.y) * Math.min(Math.abs(cy - player.y), step * 0.85);
+            }
+          } else {
+            // Clamp smoothly to tile edge
+            const limitX = dx > 0 ? testC * T - margin : (testC + 1) * T + margin;
+            if ((dx > 0 && player.x < limitX) || (dx < 0 && player.x > limitX)) {
+              player.x = limitX;
+            }
+          }
+        }
+
+        if (dy !== 0) {
+          const curC = Math.floor(player.x / T);
+          const curCx = tileCenter(curC);
+          const nextY = player.y + dy * step;
+          const testR = Math.floor((nextY + dy * margin) / T);
+          if (!isBlockedForPlayer(testR, curC)) {
+            player.y = nextY;
+            if (dx === 0) {
+              player.x += Math.sign(curCx - player.x) * Math.min(Math.abs(curCx - player.x), step * 0.85);
+            }
+          } else {
+            const limitY = dy > 0 ? testR * T - margin : (testR + 1) * T + margin;
+            if ((dy > 0 && player.y < limitY) || (dy < 0 && player.y > limitY)) {
+              player.y = limitY;
+            }
+          }
+        }
+
+        // Clear passable flag once player leaves bomb tile
+        const curR = Math.floor(player.y / T);
+        const curC = Math.floor(player.x / T);
+        for (const b of bombs) {
+          if (b.passableByPlayer && (b.r !== curR || b.c !== curC)) {
+            b.passableByPlayer = false;
+          }
+        }
+      }
+
+      const DIR_VECS = [[1,0],[-1,0],[0,1],[0,-1]];
+
+      function updateEnemies(dt) {
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const e = enemies[i];
+          const [vx, vy] = DIR_VECS[e.dir];
+          const nx = e.x + vx * e.speed * dt;
+          const ny = e.y + vy * e.speed * dt;
+          const er = Math.floor(e.y / T);
+          const ec = Math.floor(e.x / T);
+          const checkR = Math.floor((ny + vy * 14) / T);
+          const checkC = Math.floor((nx + vx * 14) / T);
+
+          const atCenter = Math.abs(e.x - tileCenter(ec)) < 3 && Math.abs(e.y - tileCenter(er)) < 3;
+          if (isBlockedForEnemy(checkR, checkC) || (atCenter && Math.random() < 0.04)) {
+            if (atCenter) {
+              e.x = tileCenter(ec);
+              e.y = tileCenter(er);
+            }
+            const opts = [];
+            for (let d = 0; d < 4; d++) {
+              const [dvx, dvy] = DIR_VECS[d];
+              if (!isBlockedForEnemy(er + dvy, ec + dvx)) opts.push(d);
+            }
+            if (opts.length > 0) {
+              e.dir = opts[Math.floor(Math.random() * opts.length)];
+            }
+          } else {
+            e.x = nx;
+            e.y = ny;
+          }
+
+          // Enemy caught in flame
+          const rNow = Math.floor(e.y / T);
+          const cNow = Math.floor(e.x / T);
+          if (flames.some((f) => f.r === rNow && f.c === cNow)) {
+            enemies.splice(i, 1);
+            score += 100;
+            updateHud();
+            GameShell.tone(540, 0.09, "triangle", 0.035);
+          }
+        }
+      }
+
+      function hurtPlayer() {
+        if (player.invuln > 0) return;
+        lives--;
+        GameShell.tone(140, 0.24, "sawtooth", 0.05);
+        updateHud();
+        if (lives <= 0) {
+          running = false;
+          ovTitle.textContent = "Defeated";
+          ovCopy.textContent = `Final score: ${score} (Stage ${stage})`;
+          startBtn.textContent = "Play Again";
+          nextMode = "new";
+          overlay.hidden = false;
+          return;
+        }
+        player.x = tileCenter(1);
+        player.y = tileCenter(1);
+        player.invuln = 2.0;
+      }
+
+      function update(dt) {
+        if (player.invuln > 0) player.invuln -= dt;
+        movePlayer(dt);
+
+        // Pick up powerups
+        const pr = Math.floor(player.y / T);
+        const pc = Math.floor(player.x / T);
+        for (let i = powerups.length - 1; i >= 0; i--) {
+          const p = powerups[i];
+          if (p.r === pr && p.c === pc) {
+            if (p.type === "range") player.range = Math.min(6, player.range + 1);
+            else if (p.type === "bombs") player.maxBombs = Math.min(5, player.maxBombs + 1);
+            else player.speed = Math.min(200, player.speed + 16);
+            score += 50;
+            powerups.splice(i, 1);
+            updateHud();
+            GameShell.tone(720, 0.1, "triangle", 0.035);
+          }
+        }
+
+        // Update bombs
+        for (let i = bombs.length - 1; i >= 0; i--) {
+          bombs[i].timer -= dt;
+          if (bombs[i].timer <= 0) detonate(bombs[i]);
+        }
+
+        // Update flames
+        for (let i = flames.length - 1; i >= 0; i--) {
+          flames[i].timer -= dt;
+          if (flames[i].timer <= 0) flames.splice(i, 1);
+        }
+
+        updateEnemies(dt);
+
+        // Player vs flame or enemy
+        if (flames.some((f) => f.r === pr && f.c === pc)) {
+          hurtPlayer();
+        } else {
+          for (const e of enemies) {
+            if (Math.hypot(e.x - player.x, e.y - player.y) < 22) {
+              hurtPlayer();
+              break;
+            }
+          }
+        }
+
+        // Stage clear: all enemies gone and player steps onto exit hatch
+        if (running && enemies.length === 0 && exitRevealed && pr === exitPos.r && pc === exitPos.c) {
+          running = false;
+          score += 200;
+          updateHud();
+          GameShell.tone(760, 0.2, "triangle", 0.045);
+          ovTitle.textContent = `Stage ${stage} Clear!`;
+          ovCopy.textContent = `All sentries eliminated! Advancing to Stage ${stage + 1}.`;
+          startBtn.textContent = `Stage ${stage + 1}`;
+          nextMode = "next";
+          overlay.hidden = false;
+        }
+      }
+
+      function draw() {
+        ctx.fillStyle = "#efece4";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Grid tiles
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const x = c * T, y = r * T;
+            if (grid[r][c] === 1) {
+              ctx.fillStyle = "#4e4d47";
+              ctx.fillRect(x + 1, y + 1, T - 2, T - 2);
+              ctx.strokeStyle = "#3a3934";
+              ctx.strokeRect(x + 1.5, y + 1.5, T - 3, T - 3);
+            } else if (grid[r][c] === 2) {
+              ctx.fillStyle = "#c59646";
+              ctx.fillRect(x + 2, y + 2, T - 4, T - 4);
+              ctx.strokeStyle = "#9b722f";
+              ctx.strokeRect(x + 2.5, y + 2.5, T - 5, T - 5);
+              ctx.beginPath();
+              ctx.moveTo(x + 4, y + T / 2);
+              ctx.lineTo(x + T - 4, y + T / 2);
+              ctx.stroke();
+            } else {
+              ctx.strokeStyle = "rgba(201,194,179,0.35)";
+              ctx.strokeRect(x, y, T, T);
+            }
+          }
+        }
+
+        // Exit hatch
+        if (exitRevealed) {
+          const ex = exitPos.c * T + 5;
+          const ey = exitPos.r * T + 5;
+          ctx.fillStyle = enemies.length === 0 ? "#2d5a4c" : "#78756d";
+          ctx.fillRect(ex, ey, T - 10, T - 10);
+          ctx.strokeStyle = "#fcfbf8";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(ex + 3, ey + 3, T - 16, T - 16);
+        }
+
+        // Powerups
+        ctx.font = "700 13px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (const p of powerups) {
+          const px = tileCenter(p.c), py = tileCenter(p.r);
+          ctx.fillStyle = p.type === "range" ? "#b86b4b" : p.type === "bombs" ? "#3a5a6b" : "#2d5a4c";
+          ctx.beginPath();
+          ctx.roundRect(px - 10, py - 10, 20, 20, 4);
+          ctx.fill();
+          ctx.fillStyle = "#fcfbf8";
+          ctx.fillText(p.type === "range" ? "R" : p.type === "bombs" ? "B" : "S", px, py + 0.5);
+        }
+
+        // Bombs
+        for (const b of bombs) {
+          const bx = tileCenter(b.c), by = tileCenter(b.r);
+          const pulse = 10 + Math.sin((2.1 - b.timer) * 14) * 1.8;
+          ctx.fillStyle = "#232421";
+          ctx.beginPath();
+          ctx.arc(bx, by + 1, pulse, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = b.timer < 0.6 ? "#b86b4b" : "#c59646";
+          ctx.beginPath();
+          ctx.arc(bx + 5, by - 8, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Flames
+        for (const f of flames) {
+          ctx.fillStyle = f.timer > 0.2 ? "rgba(184,107,75,0.88)" : "rgba(197,150,70,0.75)";
+          ctx.fillRect(f.c * T + 3, f.r * T + 3, T - 6, T - 6);
+        }
+
+        // Enemies
+        for (const e of enemies) {
+          ctx.fillStyle = "#b86b4b";
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#fcfbf8";
+          ctx.fillRect(e.x - 5, e.y - 3, 3, 3);
+          ctx.fillRect(e.x + 2, e.y - 3, 3, 3);
+        }
+
+        // Player
+        if (player.invuln <= 0 || Math.floor(player.invuln * 12) % 2 === 0) {
+          ctx.fillStyle = "#2d5a4c";
+          ctx.beginPath();
+          ctx.arc(player.x, player.y, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#fcfbf8";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      }
+
+      let last = 0;
+      function loop(ts) {
+        const dt = Math.min(0.04, (ts - last) / 1000 || 0);
+        last = ts;
+        if (running) update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      function bindTouch(id, prop) {
+        const btn = document.getElementById(id);
+        btn.addEventListener("pointerdown", (e) => { e.preventDefault(); touch[prop] = true; });
+        const stop = () => { touch[prop] = false; };
+        btn.addEventListener("pointerup", stop);
+        btn.addEventListener("pointerleave", stop);
+        btn.addEventListener("pointercancel", stop);
+      }
+      bindTouch("bLeft", "left");
+      bindTouch("bRight", "right");
+      bindTouch("bUp", "up");
+      bindTouch("bDown", "down");
+      document.getElementById("bBomb").addEventListener("click", placeBomb);
+
+      window.addEventListener("keydown", (e) => {
+        keys[e.key] = true;
+        if ((e.key === " " || e.key === "b" || e.key === "B") && running) {
+          placeBomb();
+        }
+      });
+      window.addEventListener("keyup", (e) => {
+        keys[e.key] = false;
+      });
+
+      startBtn.addEventListener("click", () => {
+        if (nextMode === "next") startNextStage();
+        else startNewGame();
+      });
+      restartBtn.addEventListener("click", startNewGame);
+
+      buildStage();
+      updateHud();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

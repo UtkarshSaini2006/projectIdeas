@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lunar Lander</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+  <style>
+    .touch-controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Lunar Lander</span>
+      <div class="hud-stats">
+        <span>Score <strong id="score">0</strong></span>
+        <span>Best <strong id="best">0</strong></span>
+        <span>Fuel <strong id="fuel">100</strong></span>
+        <span>Lives <strong id="lives">3</strong></span>
+        <span>Stage <strong id="stage">1</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">New Mission</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="600" height="420"></canvas>
+      <div id="overlay" class="overlay dark">
+        <h2 id="ovTitle">Lunar Lander</h2>
+        <p id="ovCopy">Manage thrust and fuel to touch down upright and gently on one of the flat landing pads.</p>
+        <button id="startBtn" class="btn btn-primary" type="button">Begin Descent</button>
+      </div>
+    </div>
+
+    <div class="touch-pad">
+      <button id="tLeft" class="btn" type="button">↺ Left</button>
+      <button id="tThrust" class="btn btn-primary" type="button">▲ Thrust</button>
+      <button id="tRight" class="btn" type="button">Right ↻</button>
+    </div>
+
+    <div class="controls-hint">A/D or Left/Right to rotate · W, Up, or Space to thrust · Safe V-Speed ≤ 44</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score");
+      const bestEl = document.getElementById("best");
+      const fuelEl = document.getElementById("fuel");
+      const livesEl = document.getElementById("lives");
+      const stageEl = document.getElementById("stage");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      let score = 0;
+      let best = GameShell.loadBest("lunar-lander", 0);
+      let lives = 3;
+      let stage = 1;
+      let fuel = 100;
+      let running = false;
+      let nextAction = "new"; // "new" | "nextStage" | "retryStage"
+
+      let terrain = [];
+      let pads = [];
+      let stars = [];
+      let particles = [];
+      const ship = { x: 100, y: 60, vx: 28, vy: 0, angle: -Math.PI / 2 };
+      const keys = {};
+      const touch = { left: false, right: false, thrust: false };
+
+      function generateStars() {
+        stars = [];
+        for (let i = 0; i < 45; i++) {
+          stars.push({
+            x: Math.random() * canvas.width,
+            y: Math.random() * (canvas.height - 140),
+            r: Math.random() < 0.25 ? 1.5 : 1,
+            a: 0.25 + Math.random() * 0.55,
+          });
+        }
+      }
+
+      function generateTerrain() {
+        terrain = [];
+        pads = [];
+        const step = 20;
+        const cols = canvas.width / step; // 30 segments, 31 points
+
+        // Pick 3 pad start indices
+        const padConfigs = [
+          { start: 4 + Math.floor(Math.random() * 3), len: 3, mult: 1 },
+          { start: 13 + Math.floor(Math.random() * 3), len: 2, mult: 2 },
+          { start: 22 + Math.floor(Math.random() * 3), len: 2, mult: 3 },
+        ];
+
+        const heights = [];
+        let y = 300 + Math.random() * 55;
+        for (let i = 0; i <= cols; i++) {
+          y += (Math.random() - 0.5) * 65;
+          y = Math.max(210, Math.min(392, y));
+          heights.push(y);
+        }
+
+        // Flatten pad spans
+        for (const pc of padConfigs) {
+          const padY = Math.max(255, Math.min(388, heights[pc.start]));
+          for (let j = pc.start; j <= pc.start + pc.len; j++) {
+            heights[j] = padY;
+          }
+          pads.push({
+            x1: pc.start * step,
+            x2: (pc.start + pc.len) * step,
+            y: padY,
+            mult: pc.mult,
+          });
+        }
+
+        for (let i = 0; i <= cols; i++) {
+          terrain.push({ x: i * step, y: heights[i] });
+        }
+      }
+
+      function terrainYAt(x) {
+        const clamped = Math.max(0, Math.min(canvas.width, x));
+        const step = 20;
+        const idx = Math.min(terrain.length - 2, Math.floor(clamped / step));
+        const p1 = terrain[idx];
+        const p2 = terrain[idx + 1];
+        const t = (clamped - p1.x) / step;
+        return p1.y + (p2.y - p1.y) * t;
+      }
+
+      function resetShip() {
+        ship.x = 75 + Math.random() * 50;
+        ship.y = 55;
+        ship.vx = 24 + stage * 3;
+        ship.vy = 4;
+        ship.angle = -Math.PI / 2;
+      }
+
+      function startNewMission() {
+        score = 0;
+        lives = 3;
+        stage = 1;
+        fuel = 100;
+        particles = [];
+        generateStars();
+        generateTerrain();
+        resetShip();
+        updateHud();
+        overlay.hidden = true;
+        running = true;
+      }
+
+      function startNextStage() {
+        stage++;
+        fuel = Math.min(120, fuel + 45);
+        particles = [];
+        generateTerrain();
+        resetShip();
+        updateHud();
+        overlay.hidden = true;
+        running = true;
+      }
+
+      function retryCurrentStage() {
+        fuel = Math.max(fuel, 65);
+        particles = [];
+        resetShip();
+        updateHud();
+        overlay.hidden = true;
+        running = true;
+      }
+
+      function updateHud() {
+        scoreEl.textContent = score;
+        if (score > best) {
+          best = score;
+          GameShell.saveBest("lunar-lander", best);
+        }
+        bestEl.textContent = best;
+        fuelEl.textContent = Math.max(0, Math.round(fuel));
+        livesEl.textContent = lives;
+        stageEl.textContent = stage;
+      }
+
+      function normAngle(a) {
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        return a;
+      }
+
+      function explode(x, y, color) {
+        for (let i = 0; i < 20; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const s = 30 + Math.random() * 120;
+          particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.7, color });
+        }
+      }
+
+      function checkOutcome() {
+        const tilt = Math.abs(normAngle(ship.angle - -Math.PI / 2));
+        const pad = pads.find((p) => ship.x >= p.x1 + 5 && ship.x <= p.x2 - 5);
+        const safeSpeed = Math.abs(ship.vy) <= 44 && Math.abs(ship.vx) <= 32;
+        const safeTilt = tilt <= 0.28;
+
+        running = false;
+        if (pad && safeSpeed && safeTilt) {
+          const bonus = 100 * pad.mult + Math.round(fuel * 1.5);
+          score += bonus;
+          updateHud();
+          GameShell.tone(660, 0.14, "triangle", 0.045);
+          setTimeout(() => GameShell.tone(880, 0.18, "triangle", 0.045), 110);
+          ovTitle.textContent = "Touchdown!";
+          ovCopy.textContent = `Clean landing on ${pad.mult}x pad (+${bonus} pts, +45 fuel).`;
+          startBtn.textContent = `Stage ${stage + 1}`;
+          nextAction = "nextStage";
+          overlay.hidden = false;
+        } else {
+          explode(ship.x, ship.y, "#b86b4b");
+          GameShell.tone(120, 0.28, "sawtooth", 0.05);
+          lives--;
+          updateHud();
+
+          let reason = "Missed flat landing pad.";
+          if (pad && !safeTilt) reason = "Lander tilted too steeply.";
+          else if (pad && !safeSpeed) reason = `Descent too fast (V-Spd ${Math.round(ship.vy)}).`;
+
+          if (lives <= 0) {
+            ovTitle.textContent = "Mission Failed";
+            ovCopy.textContent = `${reason} Final score: ${score}.`;
+            startBtn.textContent = "New Mission";
+            nextAction = "new";
+          } else {
+            ovTitle.textContent = "Hard Crash";
+            ovCopy.textContent = `${reason} ${lives} lander${lives === 1 ? "" : "s"} remaining.`;
+            startBtn.textContent = "Retry Stage";
+            nextAction = "retryStage";
+          }
+          overlay.hidden = false;
+        }
+      }
+
+      function update(dt) {
+        const rotLeft = keys.ArrowLeft || keys.a || keys.A || touch.left;
+        const rotRight = keys.ArrowRight || keys.d || keys.D || touch.right;
+        const thrusting = (keys.ArrowUp || keys.w || keys.W || keys[" "] || touch.thrust) && fuel > 0;
+
+        if (rotLeft) ship.angle -= 2.5 * dt;
+        if (rotRight) ship.angle += 2.5 * dt;
+
+        const gravity = 34 + Math.min(12, (stage - 1) * 2);
+        ship.vy += gravity * dt;
+
+        if (thrusting) {
+          const power = 92;
+          ship.vx += Math.cos(ship.angle) * power * dt;
+          ship.vy += Math.sin(ship.angle) * power * dt;
+          fuel = Math.max(0, fuel - 14 * dt);
+          if (Math.random() < 0.65) {
+            const backX = ship.x - Math.cos(ship.angle) * 12;
+            const backY = ship.y - Math.sin(ship.angle) * 12;
+            particles.push({
+              x: backX,
+              y: backY,
+              vx: -Math.cos(ship.angle) * (70 + Math.random() * 40) + (Math.random() - 0.5) * 25,
+              vy: -Math.sin(ship.angle) * (70 + Math.random() * 40) + (Math.random() - 0.5) * 25,
+              life: 0.25,
+              color: "#c59646",
+            });
+          }
+          if (Math.random() < 0.22) GameShell.tone(110, 0.05, "sawtooth", 0.015);
+        }
+
+        ship.x += ship.vx * dt;
+        ship.y += ship.vy * dt;
+
+        // Horizontal wrap
+        if (ship.x < 8) ship.x = canvas.width - 8;
+        if (ship.x > canvas.width - 8) ship.x = 8;
+        if (ship.y < 14) {
+          ship.y = 14;
+          if (ship.vy < 0) ship.vy = 0;
+        }
+
+        // Check contact points against terrain
+        const pts = [
+          { x: ship.x, y: ship.y + 10 },
+          { x: ship.x - 8, y: ship.y + 10 },
+          { x: ship.x + 8, y: ship.y + 10 },
+        ];
+        for (const p of pts) {
+          if (p.y >= terrainYAt(p.x)) {
+            checkOutcome();
+            break;
+          }
+        }
+        updateHud();
+      }
+
+      function updateParticles(dt) {
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+      }
+
+      function draw() {
+        ctx.fillStyle = "#1b1d1a";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Stars
+        for (const s of stars) {
+          ctx.fillStyle = `rgba(252,251,248,${s.a})`;
+          ctx.fillRect(s.x, s.y, s.r, s.r);
+        }
+
+        // Terrain fill + ridge line
+        ctx.fillStyle = "#262924";
+        ctx.beginPath();
+        ctx.moveTo(0, canvas.height);
+        for (const pt of terrain) ctx.lineTo(pt.x, pt.y);
+        ctx.lineTo(canvas.width, canvas.height);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "#8f8c83";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        terrain.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+        ctx.stroke();
+
+        // Landing pads
+        ctx.font = "600 11px Inter, sans-serif";
+        ctx.textAlign = "center";
+        for (const p of pads) {
+          ctx.strokeStyle = "#7da698";
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(p.x1 + 2, p.y);
+          ctx.lineTo(p.x2 - 2, p.y);
+          ctx.stroke();
+
+          ctx.fillStyle = "#7da698";
+          ctx.fillText(`${p.mult}x`, (p.x1 + p.x2) / 2, p.y + 15);
+        }
+
+        // Telemetry HUD inside top-right corner of canvas
+        const vSafe = Math.abs(ship.vy) <= 44;
+        const hSafe = Math.abs(ship.vx) <= 32;
+        ctx.textAlign = "right";
+        ctx.font = "500 11px Inter, monospace";
+        ctx.fillStyle = vSafe ? "#7da698" : "#d98464";
+        ctx.fillText(`V-SPD ${Math.round(ship.vy)}`, canvas.width - 14, 22);
+        ctx.fillStyle = hSafe ? "#e8e6df" : "#d98464";
+        ctx.fillText(`H-SPD ${Math.round(ship.vx)}`, canvas.width - 14, 38);
+
+        // Fuel bar top-left
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#c4c1b7";
+        ctx.fillText("FUEL", 14, 22);
+        ctx.strokeStyle = "#4a4d45";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(50, 13, 90, 9);
+        ctx.fillStyle = fuel > 25 ? "#7da698" : "#b86b4b";
+        ctx.fillRect(51, 14, Math.max(0, (fuel / 120) * 88), 7);
+
+        // Particles
+        for (const p of particles) {
+          ctx.globalAlpha = Math.max(0, p.life * 1.8);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+        }
+        ctx.globalAlpha = 1;
+
+        // Ship
+        if (running || nextAction === "nextStage") {
+          ctx.save();
+          ctx.translate(ship.x, ship.y);
+          ctx.rotate(ship.angle + Math.PI / 2);
+
+          // Legs
+          ctx.strokeStyle = "#c4c1b7";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(-5, 4);
+          ctx.lineTo(-9, 11);
+          ctx.moveTo(5, 4);
+          ctx.lineTo(9, 11);
+          ctx.stroke();
+
+          // Capsule
+          ctx.fillStyle = "#fcfbf8";
+          ctx.strokeStyle = "#7da698";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(0, -10);
+          ctx.lineTo(7, 4);
+          ctx.lineTo(-7, 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      let last = 0;
+      function loop(ts) {
+        const dt = Math.min(0.05, (ts - last) / 1000 || 0);
+        last = ts;
+        if (running) update(dt);
+        updateParticles(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      function bindHold(btn, prop) {
+        btn.addEventListener("pointerdown", (e) => { e.preventDefault(); touch[prop] = true; });
+        const stop = () => { touch[prop] = false; };
+        btn.addEventListener("pointerup", stop);
+        btn.addEventListener("pointerleave", stop);
+        btn.addEventListener("pointercancel", stop);
+      }
+      bindHold(document.getElementById("tLeft"), "left");
+      bindHold(document.getElementById("tRight"), "right");
+      bindHold(document.getElementById("tThrust"), "thrust");
+
+      window.addEventListener("keydown", (e) => {
+        keys[e.key] = true;
+      });
+      window.addEventListener("keyup", (e) => {
+        keys[e.key] = false;
+      });
+
+      startBtn.addEventListener("click", () => {
+        if (nextAction === "nextStage") startNextStage();
+        else if (nextAction === "retryStage") retryCurrentStage();
+        else startNewMission();
+      });
+      restartBtn.addEventListener("click", startNewMission);
+
+      generateStars();
+      generateTerrain();
+      resetShip();
+      updateHud();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

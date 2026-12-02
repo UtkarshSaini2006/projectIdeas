@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Centipede</title>
+  <link rel="stylesheet" href="../shared/game-shell.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <span class="hud-title">Centipede</span>
+      <div class="hud-stats">
+        <span>Score <strong id="score">0</strong></span>
+        <span>Best <strong id="best">0</strong></span>
+        <span>Lives <strong id="lives">3</strong></span>
+        <span>Wave <strong id="wave">1</strong></span>
+      </div>
+      <div class="hud-actions">
+        <button id="restartBtn" class="btn btn-primary" type="button">Restart</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="c" class="game-canvas" width="560" height="420"></canvas>
+      <div id="overlay" class="overlay dark">
+        <h2 id="ovTitle">Centipede</h2>
+        <p id="ovCopy">Blast the descending centipede through the mushroom patch. Splitting segments spawns new heads.</p>
+        <button id="startBtn" class="btn btn-primary" type="button">Start Game</button>
+      </div>
+    </div>
+
+    <div class="controls-hint">WASD / Arrow Keys or Mouse to move · Space or Click to fire</div>
+  </div>
+
+  <script src="../shared/game-shell.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score");
+      const bestEl = document.getElementById("best");
+      const livesEl = document.getElementById("lives");
+      const waveEl = document.getElementById("wave");
+      const overlay = document.getElementById("overlay");
+      const ovTitle = document.getElementById("ovTitle");
+      const ovCopy = document.getElementById("ovCopy");
+      const startBtn = document.getElementById("startBtn");
+      const restartBtn = document.getElementById("restartBtn");
+
+      const CELL = 20;
+      const COLS = 28;
+      const ROWS = 21;
+      const PLAYER_MIN_Y = 16 * CELL + 10;
+      const PLAYER_MAX_Y = ROWS * CELL - 10;
+
+      let score = 0;
+      let best = GameShell.loadBest("centipede", 0);
+      let lives = 3;
+      let wave = 1;
+      let running = false;
+
+      let mush = [];
+      let chains = [];
+      let bullets = [];
+      let spider = null;
+      let flea = null;
+      let particles = [];
+      let stepAcc = 0;
+      let spiderTimer = 5;
+      let fleaTimer = 3;
+
+      const player = { x: 280, y: 390, r: 8, cd: 0, invuln: 0 };
+      const keys = {};
+      let pointerActive = false;
+      let pointerDown = false;
+      let targetX = 280;
+      let targetY = 390;
+
+      function initMushrooms() {
+        mush = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+        const total = 34 + Math.min(18, wave * 3);
+        let placed = 0;
+        let guard = 0;
+        while (placed < total && guard < 400) {
+          guard++;
+          const r = 1 + Math.floor(Math.random() * 15);
+          const c = 1 + Math.floor(Math.random() * (COLS - 2));
+          if (mush[r][c] === 0) {
+            mush[r][c] = 4;
+            placed++;
+          }
+        }
+      }
+
+      function spawnCentipede() {
+        chains = [];
+        const len = Math.min(16, 10 + wave);
+        const startC = Math.floor(COLS / 2);
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        const segs = [];
+        for (let i = 0; i < len; i++) {
+          const c = Math.max(0, Math.min(COLS - 1, startC - i * dir));
+          segs.push({ c, r: 0, prevC: c, prevR: 0, dir, vdir: 1 });
+        }
+        chains.push(segs);
+      }
+
+      function startGame() {
+        score = 0;
+        lives = 3;
+        wave = 1;
+        bullets = [];
+        particles = [];
+        spider = null;
+        flea = null;
+        stepAcc = 0;
+        spiderTimer = 4.5;
+        fleaTimer = 4;
+        player.x = 280;
+        player.y = 390;
+        player.cd = 0;
+        player.invuln = 0;
+        initMushrooms();
+        spawnCentipede();
+        updateHud();
+        overlay.hidden = true;
+        running = true;
+      }
+
+      function updateHud() {
+        scoreEl.textContent = score;
+        if (score > best) {
+          best = score;
+          GameShell.saveBest("centipede", best);
+        }
+        bestEl.textContent = best;
+        livesEl.textContent = lives;
+        waveEl.textContent = wave;
+      }
+
+      function addBurst(x, y, color) {
+        for (let i = 0; i < 8; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const s = 40 + Math.random() * 90;
+          particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.35, color });
+        }
+      }
+
+      function fireBullet() {
+        if (!running || player.cd > 0 || bullets.length >= 3) return;
+        bullets.push({ x: player.x, y: player.y - 10, vy: -520 });
+        player.cd = 0.16;
+        GameShell.tone(620, 0.04, "triangle", 0.025);
+      }
+
+      function stepDuration() {
+        return Math.max(0.048, 0.115 - (wave - 1) * 0.009);
+      }
+
+      function stepCentipedes() {
+        for (const chain of chains) {
+          if (chain.length === 0) continue;
+          // Save previous positions for smooth interpolation
+          for (const s of chain) {
+            s.prevC = s.c;
+            s.prevR = s.r;
+          }
+          // Move body segments to leader's old position
+          for (let i = chain.length - 1; i >= 1; i--) {
+            chain[i].c = chain[i - 1].prevC;
+            chain[i].r = chain[i - 1].prevR;
+            chain[i].dir = chain[i - 1].dir;
+            chain[i].vdir = chain[i - 1].vdir;
+          }
+          // Advance head
+          const head = chain[0];
+          const nc = head.c + head.dir;
+          const blocked = nc < 0 || nc >= COLS || (mush[head.r] && mush[head.r][nc] > 0);
+          if (blocked) {
+            head.dir = -head.dir;
+            let nr = head.r + head.vdir;
+            if (nr >= ROWS) {
+              head.vdir = -1;
+              nr = ROWS - 2;
+            } else if (nr < 16 && head.vdir === -1) {
+              head.vdir = 1;
+              nr = 17;
+            }
+            head.r = nr;
+          } else {
+            head.c = nc;
+          }
+        }
+      }
+
+      function countUpperMushrooms() {
+        let count = 0;
+        for (let r = 1; r < 16; r++) {
+          for (let c = 0; c < COLS; c++) {
+            if (mush[r][c] > 0) count++;
+          }
+        }
+        return count;
+      }
+
+      function loseLife() {
+        addBurst(player.x, player.y, "#b86b4b");
+        GameShell.tone(135, 0.25, "sawtooth", 0.05);
+        lives--;
+        updateHud();
+        if (lives <= 0) {
+          running = false;
+          ovTitle.textContent = "Game Over";
+          ovCopy.textContent = `Final score: ${score} · Reached wave ${wave}`;
+          startBtn.textContent = "Play Again";
+          overlay.hidden = false;
+          return;
+        }
+        player.x = 280;
+        player.y = 390;
+        player.invuln = 2.0;
+        targetX = player.x;
+        targetY = player.y;
+        spider = null;
+        flea = null;
+        bullets = [];
+        // Push any centipede segments out of immediate spawn row
+        for (const chain of chains) {
+          for (const s of chain) {
+            if (s.r >= 17) {
+              s.r -= 6;
+              s.prevR = s.r;
+              s.vdir = 1;
+            }
+          }
+        }
+      }
+
+      function update(dt) {
+        // Movement
+        let dx = 0, dy = 0;
+        if (keys.ArrowLeft || keys.a || keys.A) dx -= 1;
+        if (keys.ArrowRight || keys.d || keys.D) dx += 1;
+        if (keys.ArrowUp || keys.w || keys.W) dy -= 1;
+        if (keys.ArrowDown || keys.s || keys.S) dy += 1;
+
+        if (dx !== 0 || dy !== 0) {
+          pointerActive = false;
+          const len = Math.hypot(dx, dy);
+          player.x += (dx / len) * 235 * dt;
+          player.y += (dy / len) * 235 * dt;
+        } else if (pointerActive) {
+          player.x += (targetX - player.x) * Math.min(1, 18 * dt);
+          player.y += (targetY - player.y) * Math.min(1, 18 * dt);
+        }
+
+        player.x = Math.max(12, Math.min(canvas.width - 12, player.x));
+        player.y = Math.max(PLAYER_MIN_Y, Math.min(PLAYER_MAX_Y, player.y));
+
+        // Prevent walking straight through mushrooms softly
+        const pc = Math.floor(player.x / CELL);
+        const pr = Math.floor(player.y / CELL);
+        if (mush[pr] && mush[pr][pc] > 0) {
+          player.y = Math.min(PLAYER_MAX_Y, (pr + 1) * CELL + 9);
+        }
+
+        if (player.cd > 0) player.cd -= dt;
+        if (player.invuln > 0) player.invuln -= dt;
+        if (keys[" "] || pointerDown) fireBullet();
+
+        // Step centipedes
+        const dur = stepDuration();
+        stepAcc += dt;
+        while (stepAcc >= dur) {
+          stepAcc -= dur;
+          stepCentipedes();
+        }
+
+        // Spider logic
+        if (!spider) {
+          spiderTimer -= dt;
+          if (spiderTimer <= 0) {
+            const fromLeft = Math.random() < 0.5;
+            spider = {
+              x: fromLeft ? -12 : canvas.width + 12,
+              y: 330 + Math.random() * 55,
+              vx: fromLeft ? 95 + wave * 8 : -(95 + wave * 8),
+              vy: (Math.random() < 0.5 ? 1 : -1) * 85,
+              r: 10,
+              bounceTimer: 0.7,
+            };
+          }
+        } else {
+          spider.x += spider.vx * dt;
+          spider.y += spider.vy * dt;
+          spider.bounceTimer -= dt;
+          if (spider.y < 290) { spider.y = 290; spider.vy = Math.abs(spider.vy); }
+          if (spider.y > canvas.height - 14) { spider.y = canvas.height - 14; spider.vy = -Math.abs(spider.vy); }
+          if (spider.bounceTimer <= 0) {
+            spider.vy = (Math.random() < 0.5 ? 1 : -1) * (70 + Math.random() * 60);
+            spider.bounceTimer = 0.5 + Math.random() * 0.6;
+          }
+          const sc = Math.floor(spider.x / CELL);
+          const sr = Math.floor(spider.y / CELL);
+          if (mush[sr] && mush[sr][sc] > 0 && Math.random() < 0.2) {
+            mush[sr][sc] = 0;
+          }
+          if (spider.x < -25 || spider.x > canvas.width + 25) {
+            spider = null;
+            spiderTimer = 5 + Math.random() * 4;
+          }
+        }
+
+        // Flea logic
+        if (!flea && countUpperMushrooms() < 12) {
+          fleaTimer -= dt;
+          if (fleaTimer <= 0) {
+            flea = {
+              x: (1 + Math.floor(Math.random() * (COLS - 2))) * CELL + CELL / 2,
+              y: -10,
+              vy: 175 + wave * 12,
+              r: 8,
+            };
+            fleaTimer = 6;
+          }
+        } else if (flea) {
+          flea.y += flea.vy * dt;
+          const fc = Math.floor(flea.x / CELL);
+          const fr = Math.floor(flea.y / CELL);
+          if (fr >= 1 && fr <= 16 && mush[fr] && mush[fr][fc] === 0 && Math.random() < 0.08) {
+            mush[fr][fc] = 4;
+          }
+          if (flea.y > canvas.height + 15) flea = null;
+        }
+
+        // Bullets
+        for (let i = bullets.length - 1; i >= 0; i--) {
+          const b = bullets[i];
+          b.y += b.vy * dt;
+          if (b.y < -8) {
+            bullets.splice(i, 1);
+            continue;
+          }
+
+          // Check mushroom hit
+          const bc = Math.floor(b.x / CELL);
+          const br = Math.floor(b.y / CELL);
+          if (br >= 0 && br < ROWS && bc >= 0 && bc < COLS && mush[br][bc] > 0) {
+            mush[br][bc]--;
+            if (mush[br][bc] === 0) score += 1;
+            else score += 1;
+            addBurst(bc * CELL + 10, br * CELL + 10, "#c59646");
+            GameShell.tone(310, 0.03, "sine", 0.02);
+            bullets.splice(i, 1);
+            updateHud();
+            continue;
+          }
+
+          // Check spider hit
+          if (spider && Math.hypot(b.x - spider.x, b.y - spider.y) < spider.r + 5) {
+            score += 300;
+            addBurst(spider.x, spider.y, "#c59646");
+            GameShell.tone(720, 0.09, "triangle", 0.04);
+            spider = null;
+            spiderTimer = 6 + Math.random() * 4;
+            bullets.splice(i, 1);
+            updateHud();
+            continue;
+          }
+
+          // Check flea hit
+          if (flea && Math.hypot(b.x - flea.x, b.y - flea.y) < flea.r + 5) {
+            score += 200;
+            addBurst(flea.x, flea.y, "#7da698");
+            GameShell.tone(660, 0.08, "triangle", 0.035);
+            flea = null;
+            bullets.splice(i, 1);
+            updateHud();
+            continue;
+          }
+
+          // Check centipede hit
+          const interp = stepAcc / dur;
+          let hitSeg = false;
+          for (let ci = 0; ci < chains.length && !hitSeg; ci++) {
+            const chain = chains[ci];
+            for (let si = 0; si < chain.length; si++) {
+              const s = chain[si];
+              const sx = (s.prevC + (s.c - s.prevC) * interp) * CELL + CELL / 2;
+              const sy = (s.prevR + (s.r - s.prevR) * interp) * CELL + CELL / 2;
+              if (Math.hypot(b.x - sx, b.y - sy) < 11) {
+                score += si === 0 ? 100 : 20;
+                addBurst(sx, sy, si === 0 ? "#b86b4b" : "#7da698");
+                GameShell.tone(si === 0 ? 480 : 380, 0.06, "square", 0.025);
+                if (s.r >= 1 && s.r < ROWS - 1) mush[s.r][s.c] = 4;
+
+                const left = chain.slice(0, si);
+                const right = chain.slice(si + 1);
+                chains.splice(ci, 1);
+                if (left.length > 0) chains.push(left);
+                if (right.length > 0) {
+                  right[0].dir = -right[0].dir;
+                  chains.push(right);
+                }
+                bullets.splice(i, 1);
+                updateHud();
+                hitSeg = true;
+                break;
+              }
+            }
+          }
+        }
+
+        // Check wave clear
+        if (chains.length === 0) {
+          wave++;
+          score += 250;
+          GameShell.tone(740, 0.16, "triangle", 0.045);
+          spawnCentipede();
+          updateHud();
+        }
+
+        // Player collisions
+        if (player.invuln <= 0) {
+          const interp = stepAcc / dur;
+          let died = false;
+          for (const chain of chains) {
+            for (const s of chain) {
+              const sx = (s.prevC + (s.c - s.prevC) * interp) * CELL + CELL / 2;
+              const sy = (s.prevR + (s.r - s.prevR) * interp) * CELL + CELL / 2;
+              if (Math.hypot(player.x - sx, player.y - sy) < 15) {
+                died = true;
+                break;
+              }
+            }
+            if (died) break;
+          }
+          if (!died && spider && Math.hypot(player.x - spider.x, player.y - spider.y) < spider.r + player.r - 2) {
+            died = true;
+          }
+          if (!died && flea && Math.hypot(player.x - flea.x, player.y - flea.y) < flea.r + player.r - 2) {
+            died = true;
+          }
+          if (died) loseLife();
+        }
+
+        // Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+      }
+
+      function draw() {
+        ctx.fillStyle = "#1b1d1a";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Subtle player zone line
+        ctx.strokeStyle = "rgba(252,251,248,0.08)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(0, 16 * CELL);
+        ctx.lineTo(canvas.width, 16 * CELL);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Mushrooms
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            const hp = mush[r][c];
+            if (hp <= 0) continue;
+            const cx = c * CELL + CELL / 2;
+            const cy = r * CELL + CELL / 2;
+            const scale = 0.55 + hp * 0.11;
+            ctx.fillStyle = "#8f8c83";
+            ctx.fillRect(cx - 2.5, cy, 5, 6 * scale);
+            ctx.fillStyle = hp >= 3 ? "#c59646" : "#b86b4b";
+            ctx.beginPath();
+            ctx.arc(cx, cy + 1, 7.5 * scale, Math.PI, 0);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+
+        // Centipedes
+        const interp = Math.min(1, stepAcc / stepDuration());
+        for (const chain of chains) {
+          for (let i = chain.length - 1; i >= 0; i--) {
+            const s = chain[i];
+            const sx = (s.prevC + (s.c - s.prevC) * interp) * CELL + CELL / 2;
+            const sy = (s.prevR + (s.r - s.prevR) * interp) * CELL + CELL / 2;
+            const isHead = i === 0;
+            ctx.fillStyle = isHead ? "#b86b4b" : "#7da698";
+            ctx.beginPath();
+            ctx.arc(sx, sy, isHead ? 8.5 : 7.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Subtle legs
+            ctx.strokeStyle = isHead ? "#e8c4b4" : "#b8d0c7";
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(sx - 6, sy + 6);
+            ctx.lineTo(sx - 9, sy + 9);
+            ctx.moveTo(sx + 6, sy + 6);
+            ctx.lineTo(sx + 9, sy + 9);
+            ctx.stroke();
+
+            if (isHead) {
+              ctx.fillStyle = "#fcfbf8";
+              const ex = s.dir * 3;
+              ctx.beginPath();
+              ctx.arc(sx + ex, sy - 2.5, 1.8, 0, Math.PI * 2);
+              ctx.arc(sx + ex, sy + 2.5, 1.8, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        // Spider
+        if (spider) {
+          ctx.fillStyle = "#c59646";
+          ctx.beginPath();
+          ctx.ellipse(spider.x, spider.y, 9, 6.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#e8d29c";
+          ctx.lineWidth = 1.5;
+          for (let side of [-1, 1]) {
+            for (let leg = -1; leg <= 1; leg++) {
+              ctx.beginPath();
+              ctx.moveTo(spider.x + side * 6, spider.y + leg * 2);
+              ctx.lineTo(spider.x + side * 14, spider.y + leg * 6);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // Flea
+        if (flea) {
+          ctx.fillStyle = "#7da698";
+          ctx.beginPath();
+          ctx.arc(flea.x, flea.y, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#1b1d1a";
+          ctx.fillRect(flea.x - 3, flea.y - 2, 2, 2);
+          ctx.fillRect(flea.x + 1, flea.y - 2, 2, 2);
+        }
+
+        // Bullets
+        ctx.fillStyle = "#fcfbf8";
+        for (const b of bullets) {
+          ctx.fillRect(b.x - 1.5, b.y - 6, 3, 10);
+        }
+
+        // Player
+        if (player.invuln <= 0 || Math.floor(player.invuln * 12) % 2 === 0) {
+          ctx.fillStyle = "#fcfbf8";
+          ctx.beginPath();
+          ctx.moveTo(player.x, player.y - 10);
+          ctx.lineTo(player.x + 8, player.y + 8);
+          ctx.lineTo(player.x, player.y + 4);
+          ctx.lineTo(player.x - 8, player.y + 8);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Particles
+        for (const p of particles) {
+          ctx.globalAlpha = Math.max(0, p.life * 2.5);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      let last = 0;
+      function loop(ts) {
+        const dt = Math.min(0.05, (ts - last) / 1000 || 0);
+        last = ts;
+        if (running) update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      function canvasPoint(e) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: ((e.clientX - rect.left) / rect.width) * canvas.width,
+          y: ((e.clientY - rect.top) / rect.height) * canvas.height,
+        };
+      }
+
+      canvas.addEventListener("pointermove", (e) => {
+        if (!running) return;
+        const p = canvasPoint(e);
+        pointerActive = true;
+        targetX = p.x;
+        targetY = p.y;
+      });
+      canvas.addEventListener("pointerdown", (e) => {
+        if (!running) return;
+        const p = canvasPoint(e);
+        pointerActive = true;
+        pointerDown = true;
+        targetX = p.x;
+        targetY = p.y;
+        fireBullet();
+      });
+      window.addEventListener("pointerup", () => {
+        pointerDown = false;
+      });
+
+      window.addEventListener("keydown", (e) => {
+        keys[e.key] = true;
+        if (e.key === " " && !running && !overlay.hidden) startGame();
+      });
+      window.addEventListener("keyup", (e) => {
+        keys[e.key] = false;
+      });
+
+      startBtn.addEventListener("click", startGame);
+      restartBtn.addEventListener("click", startGame);
+
+      initMushrooms();
+      spawnCentipede();
+      updateHud();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

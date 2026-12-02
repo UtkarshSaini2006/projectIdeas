@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="480" height="300">
+  <rect width="480" height="300" fill="#f1eee7"/>
+  <!-- Outer 6 hexes + center hex -->
+  <polygon points="274,150 257,179.4 223,179.4 206,150 223,120.6 257,120.6" fill="#2d5a4c" stroke="#22463b" stroke-width="1.5"/>
+  <text x="240" y="157" text-anchor="middle" font-family="Inter,sans-serif" font-size="20" font-weight="700" fill="#fcfbf8">T</text>
+  <polygon points="274,88 257,117.4 223,117.4 206,88 223,58.6 257,58.6" fill="#fcfbf8" stroke="#c9c2b3" stroke-width="1.5"/>
+  <text x="240" y="95" text-anchor="middle" font-family="Inter,sans-serif" font-size="18" font-weight="700" fill="#232421">P</text>
+  <polygon points="328,119 311,148.4 277,148.4 260,119 277,89.6 311,89.6" fill="#fcfbf8" stroke="#c9c2b3" stroke-width="1.5"/>
+  <text x="294" y="126" text-anchor="middle" font-family="Inter,sans-serif" font-size="18" font-weight="700" fill="#232421">A</text>
+  <polygon points="328,181 311,210.4 277,210.4 260,181 277,151.6 311,151.6" fill="#fcfbf8" stroke="#c9c2b3" stroke-width="1.5"/>
+  <text x="294" y="188" text-anchor="middle" font-family="Inter,sans-serif" font-size="18" font-weight="700" fill="#232421">I</text>
+  <polygon points="274,212 257,241.4 223,241.4 206,212 223,182.6 257,182.6" fill="#fcfbf8" stroke="#c9c2b3" stroke-width="1.5"/>
+  <text x="240" y="219" text-anchor="middle" font-family="Inter,sans-serif" font-size="18" font-weight="700" fill="#232421">N</text>
+  <polygon points="220,181 203,210.4 169,210.4 152,181 169,151.6 203,151.6" fill="#fcfbf8" stroke="#c9c2b3" stroke-width="1.5"/>
+  <text x="186" y="188" text-anchor="middle" font-family="Inter,sans-serif" font-size="18" font-weight="700" fill="#232421">E</text>
+  <polygon points="220,119 203,148.4 169,148.4 152,119 169,89.6 203,89.6" fill="#fcfbf8" stroke="#c9c2b3" stroke-width="1.5"/>
+  <text x="186" y="126" text-anchor="middle" font-family="Inter,sans-serif" font-size="18" font-weight="700" fill="#232421">R</text>
+  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#232421" opacity="0.5">Word &amp; Quiz</text>
+</svg>

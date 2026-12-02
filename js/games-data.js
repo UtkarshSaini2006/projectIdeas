@@ -1,4 +1,4 @@
-// Curated collection of 36 iconic, locally playable 2D games
+// Curated collection of 48 iconic, locally playable 2D games
 window.GAMES_DATA = [
   {
     id: "pacman",
@@ -647,5 +647,221 @@ window.GAMES_DATA = [
     image: "assets/images/sliding-15.svg",
     fallbackImage: "assets/images/sliding-15.svg",
     prototypeUrl: "games/sliding-15/index.html"
+  },
+  {
+    id: "centipede",
+    number: 37,
+    title: "Centipede",
+    category: "Arcade",
+    difficulty: "Intermediate",
+    mechanics: ["Segment Splitting", "Destructible Mushrooms", "Spider & Flea Hazards"],
+    description: "Blast winding centipedes through a dense mushroom field—splitting a chain spawns new independent heads.",
+    rules: [
+      "Hitting any middle segment turns it into a mushroom and splits the centipede in two.",
+      "Mushrooms take four hits to clear; spiders roam the lower zone eating patches.",
+      "Clear every centipede segment to advance to a faster wave."
+    ],
+    howToPlay: "Controls: WASD / Arrow Keys or Mouse to move within the lower zone; Space or Click to fire.",
+    image: "assets/images/centipede.svg",
+    fallbackImage: "assets/images/centipede.svg",
+    prototypeUrl: "games/centipede/index.html"
+  },
+  {
+    id: "lunar-lander",
+    number: 38,
+    title: "Lunar Lander",
+    category: "Arcade",
+    difficulty: "Intermediate",
+    mechanics: ["Vector Thrust Physics", "Fuel Management", "Multiplier Pads"],
+    description: "Pilot a delicate lunar module down through craggy ridges and touch down gently on flat pads before fuel runs dry.",
+    rules: [
+      "Land upright (small tilt) with safe vertical speed (≤ 44) and horizontal speed (≤ 32).",
+      "Narrower pads award 2x and 3x score multipliers plus bonus points for leftover fuel.",
+      "Touching rough terrain or landing too fast costs one lander."
+    ],
+    howToPlay: "Controls: A/D or Left/Right to rotate; W, Up Arrow, or Space to fire main thrusters.",
+    image: "assets/images/lunar-lander.svg",
+    fallbackImage: "assets/images/lunar-lander.svg",
+    prototypeUrl: "games/lunar-lander/index.html"
+  },
+  {
+    id: "nonogram",
+    number: 39,
+    title: "Nonogram",
+    category: "Puzzle",
+    difficulty: "Intermediate",
+    mechanics: ["Row & Column Clues", "Drag Painting", "5x5 to 10x10 Grids"],
+    description: "Deduce hidden pixel pictures using numerical run-length clues along every row and column.",
+    rules: [
+      "Each clue number tells you the exact length of a contiguous group of filled squares in that line.",
+      "Separate consecutive groups in the same row or column with at least one blank square.",
+      "Complete the entire picture to reveal its name and increment your solved count."
+    ],
+    howToPlay: "Controls: Left-click or drag to fill squares; Right-click (or switch Mode) to place elimination ✕ marks.",
+    image: "assets/images/nonogram.svg",
+    fallbackImage: "assets/images/nonogram.svg",
+    prototypeUrl: "games/nonogram/index.html"
+  },
+  {
+    id: "hangman",
+    number: 40,
+    title: "Hangman",
+    category: "Word & Quiz",
+    difficulty: "Beginner",
+    mechanics: ["Themed Word Packs", "6-Mistake Limit", "Streak Counter"],
+    description: "Deduce the secret word letter by letter across Animals, Science, Geography, Food, and Space categories.",
+    rules: [
+      "Correct guesses reveal every matching letter in the hidden word.",
+      "You are allowed up to 6 incorrect letter guesses before the round ends.",
+      "Use your optional one-time Hint button per word to reveal a missing letter."
+    ],
+    howToPlay: "Controls: Type A–Z on your keyboard or click the on-screen letter buttons; press Enter for a new word when finished.",
+    image: "assets/images/hangman.svg",
+    fallbackImage: "assets/images/hangman.svg",
+    prototypeUrl: "games/hangman/index.html"
+  },
+  {
+    id: "word-search",
+    number: 41,
+    title: "Word Search",
+    category: "Word & Quiz",
+    difficulty: "Beginner",
+    mechanics: ["8-Direction Grid", "Pointer Drag Highlight", "5 Word Themes"],
+    description: "Scan a 10x10 letter matrix and drag straight lines across hidden words running horizontally, vertically, or diagonally.",
+    rules: [
+      "Words may read forward, backward, vertically, or diagonally in any straight line.",
+      "Find all 7 themed words in the bank to clear the puzzle.",
+      "Switch themes anytime for freshly randomized grids."
+    ],
+    howToPlay: "Controls: Click and drag from the first letter to the last letter of a word to highlight and cross it off.",
+    image: "assets/images/word-search.svg",
+    fallbackImage: "assets/images/word-search.svg",
+    prototypeUrl: "games/word-search/index.html"
+  },
+  {
+    id: "spelling-hive",
+    number: 42,
+    title: "Spelling Hive",
+    category: "Word & Quiz",
+    difficulty: "Intermediate",
+    mechanics: ["7-Letter Honeycomb", "Required Center Letter", "Pangram Bonus"],
+    description: "Build as many 4+ letter words as possible from seven honeycomb letters—always using the center tile.",
+    rules: [
+      "Every word must be at least 4 letters long and include the highlighted center letter.",
+      "Letters from the hive may be reused any number of times within a word.",
+      "Words using all 7 letters earn a +7 Pangram bonus toward Queen Bee rank."
+    ],
+    howToPlay: "Controls: Type letters or click honeycomb tiles; press Enter to submit and Space to shuffle outer letters.",
+    image: "assets/images/spelling-hive.svg",
+    fallbackImage: "assets/images/spelling-hive.svg",
+    prototypeUrl: "games/spelling-hive/index.html"
+  },
+  {
+    id: "mancala",
+    number: 43,
+    title: "Mancala",
+    category: "Board & Card",
+    difficulty: "Beginner",
+    mechanics: ["Counter-Clockwise Sowing", "Free Turns & Captures", "Minimax Depth-5 AI"],
+    description: "The ancient pit-and-stone strategy game: sow seeds around the board to claim free turns and capture opposite pits.",
+    rules: [
+      "Pick any non-empty pit on your row to distribute its stones counter-clockwise, skipping your opponent's store.",
+      "Landing your final stone in your own store grants an immediate extra turn.",
+      "Landing in an empty pit on your side captures that stone plus all stones in the opposite pit."
+    ],
+    howToPlay: "Controls: Click any pit along the bottom row to sow its stones; switch between vs AI and 2 Players in the header.",
+    image: "assets/images/mancala.svg",
+    fallbackImage: "assets/images/mancala.svg",
+    prototypeUrl: "games/mancala/index.html"
+  },
+  {
+    id: "blackjack",
+    number: 44,
+    title: "Blackjack 21",
+    category: "Board & Card",
+    difficulty: "Beginner",
+    mechanics: ["Hit, Stand & Double", "Soft/Hard Ace Scoring", "Persistent Chip Bank"],
+    description: "Outscore the dealer without busting over 21 across crisp single-deck shoe rounds with Hit, Stand, and Double Down.",
+    rules: [
+      "Number cards count face value, face cards count 10, and Aces count as 1 or 11.",
+      "Natural 21 on the deal pays 3:2; the dealer must hit until reaching 17 or higher.",
+      "Double Down doubles your wager in exchange for one final card."
+    ],
+    howToPlay: "Controls: Select a wager ($10–$100), click Deal, then Hit (H), Stand (S), or Double (D).",
+    image: "assets/images/blackjack.svg",
+    fallbackImage: "assets/images/blackjack.svg",
+    prototypeUrl: "games/blackjack/index.html"
+  },
+  {
+    id: "mini-golf",
+    number: 45,
+    title: "Mini Golf",
+    category: "Sports & Racing",
+    difficulty: "Beginner",
+    mechanics: ["Slingshot Drag Putt", "Sand & Water Hazards", "6-Hole Course"],
+    description: "Navigate a 6-hole miniature putting course filled with bank walls, sand traps, water ponds, bumpers, and moving blocks.",
+    rules: [
+      "Sink the ball into the cup at the lowest total strokes relative to par.",
+      "Rolling into sand slows the ball rapidly; water resets your shot with a +1 penalty stroke.",
+      "Complete all 6 holes to record your best course score."
+    ],
+    howToPlay: "Controls: Click and drag backward from anywhere on the canvas to aim and set shot power, then release to putt.",
+    image: "assets/images/mini-golf.svg",
+    fallbackImage: "assets/images/mini-golf.svg",
+    prototypeUrl: "games/mini-golf/index.html"
+  },
+  {
+    id: "pocket-pool",
+    number: 46,
+    title: "Pocket Pool",
+    category: "Sports & Racing",
+    difficulty: "Intermediate",
+    mechanics: ["2D Elastic Physics", "Ghost-Ball Aim Ray", "Solo & vs AI Modes"],
+    description: "Line up bank shots and caroms on a 6-pocket felt table using a predictive ghost-ball aim guide.",
+    rules: [
+      "Sink all numbered colored balls before pocketing the black 8-ball last.",
+      "Pocketing a ball keeps your turn in vs AI mode; scratching respawns the cue ball.",
+      "Try Solo Clear to run the entire 9-ball rack in the fewest shots."
+    ],
+    howToPlay: "Controls: Drag backward anywhere on the table to line up the dotted aim ray and cue power, then release to strike.",
+    image: "assets/images/pocket-pool.svg",
+    fallbackImage: "assets/images/pocket-pool.svg",
+    prototypeUrl: "games/pocket-pool/index.html"
+  },
+  {
+    id: "bomb-maze",
+    number: 47,
+    title: "Bomb Maze",
+    category: "Strategy & Shooter",
+    difficulty: "Intermediate",
+    mechanics: ["Timed Cross Blasts", "Chain Detonations", "Range & Bomb Upgrades"],
+    description: "Place timed bombs to shatter brick crates, collect upgrades, defeat patrolling sentries, and uncover the exit hatch.",
+    rules: [
+      "Blasts expand in a cross pattern and trigger any neighboring bombs in their path.",
+      "Collect R (Range), B (Extra Bomb), and S (Speed) drops from destroyed crates.",
+      "Eliminate all sentries and step onto the revealed exit hatch to clear each stage."
+    ],
+    howToPlay: "Controls: WASD or Arrow Keys to move around stone pillars; Space or B to drop a bomb.",
+    image: "assets/images/bomb-maze.svg",
+    fallbackImage: "assets/images/bomb-maze.svg",
+    prototypeUrl: "games/bomb-maze/index.html"
+  },
+  {
+    id: "artillery-duel",
+    number: 48,
+    title: "Artillery Duel",
+    category: "Strategy & Shooter",
+    difficulty: "Intermediate",
+    mechanics: ["Ballistic Wind Physics", "Destructible Craters", "vs AI & 2P Hotseat"],
+    description: "Dial in elevation and powder across windswept hills as shells carve real craters into the destructible battlefield.",
+    rules: [
+      "Adjust barrel angle and power while accounting for shifting wind strength each turn.",
+      "Explosions gouge craters out of the hillside and drop tanks into the terrain.",
+      "Reduce the opposing tank from 100 HP to 0 to win the duel."
+    ],
+    howToPlay: "Controls: Up/Down for angle, Left/Right for power, Space to fire—or drag directly from your tank on the canvas.",
+    image: "assets/images/artillery-duel.svg",
+    fallbackImage: "assets/images/artillery-duel.svg",
+    prototypeUrl: "games/artillery-duel/index.html"
   }
 ];
