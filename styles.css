@@ -341,8 +341,6 @@ select:focus-visible {
 }
 
 .game-card {
-  content-visibility: auto;
-  contain-intrinsic-size: 540px;
   display: flex;
   flex-direction: column;
   background: var(--surface);

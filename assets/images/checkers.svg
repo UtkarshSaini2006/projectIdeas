@@ -54,5 +54,5 @@
   <rect x="292.5" y="227.8" width="26.2" height="26.2" fill="#c9c2b3"/>
   <circle cx="305.6" cy="240.9" r="9" fill="#b86b4b"/>
   <circle cx="253.1" cy="135.9" r="9" fill="#b86b4b" stroke="#c59646" stroke-width="2"/>
-  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#232421" opacity="0.5">Board & Card</text>
+  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#232421" opacity="0.5">Board &amp; Card</text>
 </svg>

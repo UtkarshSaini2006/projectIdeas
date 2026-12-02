@@ -43,5 +43,5 @@
   <circle cx="272" cy="225" r="12" fill="#2d5a4c"/>
   <circle cx="304" cy="225" r="12" fill="#f1eee7"/>
   <circle cx="336" cy="225" r="12" fill="#f1eee7"/>
-  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#232421" opacity="0.5">Board & Card</text>
+  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#232421" opacity="0.5">Board &amp; Card</text>
 </svg>

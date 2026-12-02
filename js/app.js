@@ -239,7 +239,6 @@
     const img = document.createElement("img");
     img.src = game.image;
     img.alt = `${game.title} preview`;
-    img.loading = "lazy";
     img.decoding = "async";
     img.addEventListener("error", () => {
       if (img.src !== game.fallbackImage && game.fallbackImage) {

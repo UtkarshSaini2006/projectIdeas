@@ -10,5 +10,5 @@
   <circle cx="311" cy="212" r="2.5" fill="#1f211e"/><circle cx="319" cy="212" r="2.5" fill="#1f211e"/>
   <circle cx="115" cy="82" r="13" fill="#b86b4b"/>
   <circle cx="111" cy="79" r="2.5" fill="#1f211e"/><circle cx="119" cy="79" r="2.5" fill="#1f211e"/>
-  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#e8e4da" opacity="0.5">Strategy & Shooter</text>
+  <text x="20" y="280" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#e8e4da" opacity="0.5">Strategy &amp; Shooter</text>
 </svg>
